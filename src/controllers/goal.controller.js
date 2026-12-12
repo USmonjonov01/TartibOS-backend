@@ -10,6 +10,7 @@ import {
     generateStepsSchema,
     generateRoutineSchema,
 } from "../validators/goal.validators.js";
+import { award, revoke, todayFor, XP, safely } from "../lib/discipline.js";
 
 // Frontend'dagi Goal yaratish formasi shu ro'yxatdan andoza tanlash imkonini
 // beradi. Andoza tanlanmasa, bo'sh Goal yaratiladi.
@@ -42,14 +43,14 @@ export const listGoals = async (req, res, next) => {
 // yoki o'chirib, keyin createGoal orqali haqiqiy Goal yaratadi.
 export const generateSteps = async (req, res, next) => {
     try {
-        const { title, description } = generateStepsSchema.parse(req.body);
+        const { title, description, dailyHours, deadline } = generateStepsSchema.parse(req.body);
         // VAQTINCHALIK DIAGNOSTIKA LOGI — description backendga to'g'ri
         // yetib kelayotganini tasdiqlash uchun. Muammo hal bo'lgach, bu
         // qatorni olib tashlashingiz mumkin.
         console.log(
             `[goals/generate] title="${title}" description=${description ? `"${description.slice(0, 80)}..."` : "(bo'sh — yuborilmagan)"}`
         );
-        const steps = await generateRoadmapSteps(title, { description });
+        const steps = await generateRoadmapSteps(title, { description, dailyHours, deadline });
         if (steps.length === 0) {
             console.error("[goals/generate] AI bo'sh javob qaytardi, title:", title);
             return res.status(502).json({ message: "AI bosqich taklif qila olmadi. Qo'lda qo'shing." });
@@ -99,7 +100,11 @@ export const generateRoutine = async (req, res, next) => {
             select: { title: true, start: true, end: true, days: true },
         });
 
-        const plan = await generateRoutinePlan({ goal, existingRoutines, dailyHours });
+        const plan = await generateRoutinePlan({
+            goal,
+            existingRoutines,
+            dailyHours: dailyHours ?? goal.dailyHours ?? undefined,
+        });
 
         const routines = await prisma.$transaction(
             plan.map((r) => prisma.routine.create({ data: { ...r, groupId, userId: req.user.id } }))
@@ -142,6 +147,8 @@ export const createGoal = async (req, res, next) => {
             data: {
                 title: data.title,
                 description: data.description || null,
+                dailyHours: data.dailyHours ?? null,
+                deadline: data.deadline || null,
                 templateKey: data.steps?.length ? null : (template?.key ?? null),
                 order: nextOrder,
                 userId: req.user.id,
@@ -150,6 +157,9 @@ export const createGoal = async (req, res, next) => {
                           create: stepsToCreate.map((s, i) => ({
                               title: s.title,
                               stageLabel: s.stageLabel,
+                              estimateDays: s.estimateDays ?? null,
+                              successCriteria: s.successCriteria || null,
+                              tasks: s.tasks || [],
                               order: i,
                           })),
                       }
@@ -214,6 +224,9 @@ export const createStep = async (req, res, next) => {
             data: {
                 title: data.title,
                 stageLabel: data.stageLabel,
+                estimateDays: data.estimateDays,
+                successCriteria: data.successCriteria,
+                tasks: data.tasks,
                 order: nextOrder,
                 goalId,
             },
@@ -298,6 +311,11 @@ export const toggleStep = async (req, res, next) => {
                 where: { id: stepId },
                 data: { completed: true, completedAt: new Date() },
             });
+            await safely(
+                todayFor(req.user.id).then((date) =>
+                    award({ userId: req.user.id, source: "step", sourceKey: `step:${stepId}`, date, amount: XP.step })
+                )
+            );
             return res.json({ step: updatedStep, leveledUp: true });
         }
 
@@ -306,6 +324,11 @@ export const toggleStep = async (req, res, next) => {
         // ham avtomatik bajarilmagan holatga qaytariladi — aks holda masalan
         // 8-bosqich bajarilgan holda qolib, 5-bosqich bajarilmagan bo'lib
         // qolishi mumkin edi, bu ham xuddi shu "tartibsizlik" bug'i.
+        const later = await prisma.roadmapStep.findMany({
+            where: { goalId, order: { gt: step.order }, completed: true },
+            select: { id: true },
+        });
+
         const [updatedStep] = await prisma.$transaction([
             prisma.roadmapStep.update({
                 where: { id: stepId },
@@ -316,6 +339,8 @@ export const toggleStep = async (req, res, next) => {
                 data: { completed: false, completedAt: null },
             }),
         ]);
+
+        await safely(revoke(req.user.id, [stepId, ...later.map((s) => s.id)].map((s) => `step:${s}`)));
 
         res.json({ step: updatedStep, leveledUp: false });
     } catch (err) {

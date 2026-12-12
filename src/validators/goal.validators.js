@@ -1,6 +1,18 @@
 import { z } from "zod";
 
+const planFields = {
+    dailyHours: z.number().min(0.5).max(12).optional().nullable(),
+    deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+};
+
+const stepDetails = {
+    estimateDays: z.number().int().min(1).max(365).optional().nullable(),
+    successCriteria: z.string().trim().max(300).optional().nullable(),
+    tasks: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+};
+
 export const createGoalSchema = z.object({
+    ...planFields,
     title: z.string().trim().min(2, "Maqsad nomi kamida 2 ta belgidan iborat bo'lishi kerak").max(150),
     // Ixtiyoriy: foydalanuvchining hozirgi holati/qo'shimcha konteksti
     // (masalan "hozir junior frontend developerman"). AI yo'l xaritasi va
@@ -16,6 +28,7 @@ export const createGoalSchema = z.object({
             z.object({
                 title: z.string().trim().min(2).max(200),
                 stageLabel: z.string().trim().max(80).optional().nullable(),
+                ...stepDetails,
             })
         )
         // AI endi 15–20 bosqich beradi (lib/aiRoadmap.js — MAX_STEPS)
@@ -24,6 +37,7 @@ export const createGoalSchema = z.object({
 });
 
 export const generateStepsSchema = z.object({
+    ...planFields,
     title: z.string().trim().min(2, "Maqsad nomi kamida 2 ta belgidan iborat bo'lishi kerak").max(150),
     // Ixtiyoriy: foydalanuvchi o'z hozirgi holatini yozib qo'ysa (masalan
     // "hozir junior frontend developerman"), AI boshlanish nuqtasini va
@@ -44,12 +58,14 @@ export const updateGoalSchema = z.object({
 });
 
 export const createStepSchema = z.object({
+    ...stepDetails,
     title: z.string().trim().min(2, "Bosqich nomi kamida 2 ta belgidan iborat bo'lishi kerak").max(200),
     stageLabel: z.string().trim().max(80).optional().nullable(),
     order: z.number().int().min(0).optional(),
 });
 
 export const updateStepSchema = z.object({
+    ...stepDetails,
     title: z.string().trim().min(2).max(200).optional(),
     stageLabel: z.string().trim().max(80).optional().nullable(),
     order: z.number().int().min(0).optional(),

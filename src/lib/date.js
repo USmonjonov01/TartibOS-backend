@@ -100,3 +100,17 @@ export const getISOWeekIdFromDate = (date) => {
     const weekNo = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
     return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
 };
+
+// "YYYY-MM-DD" ustida ishlovchi yordamchilar (timezone'ga bog'liq emas)
+export const addDays = (dateStr, n) => {
+    const d = new Date(`${dateStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+};
+
+export const dayKeyOfDate = (dateStr) => DAY_KEY_BY_JS_INDEX[new Date(`${dateStr}T00:00:00Z`).getUTCDay()];
+
+export const weekIdOfDate = (dateStr) => {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    return getISOWeekIdFromDate(new Date(y, m - 1, d));
+};

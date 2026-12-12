@@ -3,6 +3,7 @@ import { upsertDaySchema } from "../validators/week.validators.js";
 import { getMondayOfISOWeek, getISOWeekIdFromDate } from "../lib/date.js";
 import { buildWeeklyStats } from "../lib/weeklyStats.js";
 import { generateWeeklyConclusion } from "../lib/aiWeeklyReview.js";
+import { syncHabitDay, safely } from "../lib/discipline.js";
 
 export const listWeeks = async (req, res, next) => {
     try {
@@ -147,6 +148,8 @@ export const upsertDay = async (req, res, next) => {
                 reasons: nextReasons,
             },
         });
+
+        await safely(syncHabitDay(req.user.id, weekId, dayKey));
 
         res.json({ week });
     } catch (err) {

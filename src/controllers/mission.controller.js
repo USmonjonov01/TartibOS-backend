@@ -1,5 +1,6 @@
 import prisma from "../lib/prisma.js";
 import { createMissionSchema, updateMissionSchema } from "../validators/mission.validators.js";
+import { award, revoke, todayFor, XP, safely } from "../lib/discipline.js";
 
 export const listMissions = async (req, res, next) => {
     try {
@@ -38,6 +39,22 @@ export const updateMission = async (req, res, next) => {
         }
 
         const mission = await prisma.mission.update({ where: { id }, data });
+        if (mission.completed !== existing.completed) {
+            const sourceKey = `mission:${id}`;
+            await safely(
+                mission.completed
+                    ? todayFor(req.user.id).then((date) =>
+                          award({
+                              userId: req.user.id,
+                              source: "mission",
+                              sourceKey,
+                              date,
+                              amount: XP.mission[mission.priority] ?? XP.mission.ortacha,
+                          })
+                      )
+                    : revoke(req.user.id, sourceKey)
+            );
+        }
         res.json({ mission });
     } catch (err) {
         next(err);

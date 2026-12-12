@@ -74,6 +74,14 @@ export const env = {
     cloudflareAccountId: process.env.CLOUDFLARE_ACCOUNT_ID || null,
     cloudflareModel: process.env.CLOUDFLARE_MODEL || "openai/gpt-5.5",
 
+    // Namoz vaqtlari hisoblash parametrlari. TUNE: "bomdod,quyosh,peshin,asr,shom,xufton" daqiqada.
+    prayer: {
+        fajrAngle: Number(process.env.PRAYER_FAJR_ANGLE) || 15.5,
+        ishaAngle: Number(process.env.PRAYER_ISHA_ANGLE) || 15.5,
+        tune: (process.env.PRAYER_TUNE || "").split(",").map((n) => Number(n) || 0),
+        ramadanStarts: (process.env.RAMADAN_STARTS || "").split(",").map((d) => d.trim()).filter(Boolean),
+    },
+
     // Groq — uchinchi (oxirgi) zaxira, bepul va juda tez.
     groqApiKey: process.env.GROQ_API_KEY || null,
     groqModel: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",

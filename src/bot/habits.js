@@ -1,4 +1,5 @@
 import prisma from "../lib/prisma.js";
+import { syncHabitDay, safely } from "../lib/discipline.js";
 import { getDayKey, getISOWeekId, getDateStr, habitKey } from "../lib/date.js";
 
 // Frontenddagi src/utils/routine.js:getHabitsForDay bilan bir xil mantiq —
@@ -82,6 +83,8 @@ export const markHabitDoneForUser = async (user, routineId) => {
             executions: nextExecutions,
         },
     });
+
+    await safely(syncHabitDay(user.id, weekId, dayKey));
 
     return { ok: true, alreadyDone: false, routine };
 };
