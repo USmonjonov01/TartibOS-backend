@@ -8,6 +8,7 @@ import {
     month,
     ramadan,
 } from "../controllers/prayer.controller.js";
+import { readWorship, markWorship } from "../controllers/worship.controller.js";
 
 const router = Router();
 
@@ -18,5 +19,7 @@ router.put("/settings", updateSettings);
 router.get("/today", today);
 router.get("/month", month);
 router.get("/ramadan", ramadan);
+router.get("/worship", readWorship);
+router.post("/worship", markWorship);
 
 export default router;
