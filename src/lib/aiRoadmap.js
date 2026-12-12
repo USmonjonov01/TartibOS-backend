@@ -57,7 +57,13 @@ Qat'iy qoidalar:
   qo'shni bosqichlar bir xil unvonga ega bo'lishi mumkin, lekin oxirgisi eng yuqori bo'lsin.
 - Javobni FAQAT quyidagi JSON formatida qaytar, boshqa hech qanday matn, izoh yoki
   markdown belgisisiz:
-{"steps":[{"title":"...","stageLabel":"..."}]}`;
+{"steps":[{"title":"...","stageLabel":"...","estimateDays":14,"successCriteria":"...","tasks":["...","..."]}]}
+Qo'shimcha maydonlar:
+- "estimateDays" — ko'rsatilgan kunlik vaqt bilan shu bosqichga ketadigan kunlar (butun son).
+  Muddat berilgan bo'lsa, barcha bosqichlar yig'indisi muddatga sig'sin. Sig'masa, bosqichlarni
+  sun'iy qisqartirma — real kunlarni yoz.
+- "successCriteria" — "bajarildi" deyish uchun aniq, o'lchanadigan mezon (1 gap).
+- "tasks" — bosqich ichidagi 2–4 ta kichik, aniq vazifa.`;
 
 // Xom AI javobini tozalaydi: bo'sh/takror bosqichlarni tashlaydi, uzunlikni
 // cheklaydi va MAX_STEPS'dan ortig'ini kesadi.
@@ -75,6 +81,13 @@ export function normalizeSteps(parsed) {
         steps.push({
             title,
             stageLabel: s.stageLabel ? String(s.stageLabel).trim().slice(0, 80) : null,
+            estimateDays:
+                Number(s.estimateDays) >= 1 ? Math.min(365, Math.round(Number(s.estimateDays))) : null,
+            successCriteria: s.successCriteria ? String(s.successCriteria).trim().slice(0, 300) : null,
+            tasks: (Array.isArray(s.tasks) ? s.tasks : [])
+                .map((t) => String(t || "").trim().slice(0, 200))
+                .filter(Boolean)
+                .slice(0, 4),
         });
         if (steps.length === MAX_STEPS) break;
     }
@@ -89,7 +102,12 @@ export function normalizeSteps(parsed) {
 // AI juda qisqa xarita (MIN_STEPS'dan kam) qaytarsa, bir marta qayta so'raydi.
 // API kaliti yo'q yoki chaqiruv muvaffaqiyatsiz bo'lsa, xato tashlaydi — controller
 // buni tutib, foydalanuvchiga tushunarli xabar qaytaradi.
-export async function generateRoadmapSteps(goalTitle, { description } = {}) {
+export async function generateRoadmapSteps(goalTitle, { description, dailyHours, deadline } = {}) {
+    const planLine = [
+        `Bugungi sana: ${new Date().toISOString().slice(0, 10)}`,
+        `Kunlik ajratiladigan vaqt: ${dailyHours ?? 2} soat`,
+        deadline ? `Muddat: ${deadline}` : "Muddat belgilanmagan",
+    ].join("\n");
     let best = [];
     const trimmedDescription = String(description || "").trim().slice(0, 600);
     const contextLine = trimmedDescription
@@ -108,7 +126,7 @@ export async function generateRoadmapSteps(goalTitle, { description } = {}) {
         console.log(`[aiRoadmap] contextLine="${contextLine}"`);
         const parsed = await generateJson({
             systemPrompt: SYSTEM_PROMPT,
-            userText: `Maqsad: ${goalTitle}\n${contextLine}\nBosqichlar soni: ${TARGET_MIN}–${MAX_STEPS} ta (kamida ${TARGET_MIN} ta). Yo'lni qisqartirma, har bir qadamni alohida yoz — texnologiya/vosita bosqichlari bilan bir qatorda mantiqiy fikrlash, amaliyot va kichik loyiha/sinov bosqichlarini ham unutma.${hint}`,
+            userText: `Maqsad: ${goalTitle}\n${contextLine}\n${planLine}\nBosqichlar soni: ${TARGET_MIN}–${MAX_STEPS} ta (kamida ${TARGET_MIN} ta). Yo'lni qisqartirma, har bir qadamni alohida yoz — texnologiya/vosita bosqichlari bilan bir qatorda mantiqiy fikrlash, amaliyot va kichik loyiha/sinov bosqichlarini ham unutma.${hint}`,
             // "low" (standart) tez, lekin izohni "chuqur o'ylab" hisobga olish
             // o'rniga sarlavhaga mos "yodlab olingan" andoza javob berishga
             // moyil bo'lib qoladi — bu aynan shu funksiya uchun noto'g'ri

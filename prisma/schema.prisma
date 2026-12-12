@@ -59,6 +59,13 @@ model User {
   // qoladi (bu yerda saqlanmaydi).
   level Int @default(1)
 
+  // Intizom darajasi: XP xp_events jadvalidan hisoblanadi. Bu sana — jazo
+  // (bajarilmagan odat) qaysi kungacha hisoblab bo'linganini bildiradi.
+  disciplineSettledDate String?
+  // Namoz vaqtlari — ixtiyoriy
+  prayerEnabled Boolean @default(false)
+  prayerRegion  String?
+
   activities Activity[]
   routines   Routine[]
   weeks      Week[]
@@ -66,6 +73,9 @@ model User {
   reviews    DailyReview[]
   telegramLinkTokens TelegramLinkToken[]
   goals      Goal[]
+  xpEvents         XpEvent[]
+  challenges       Challenge[]
+  pomodoroSessions PomodoroSession[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
 
@@ -119,6 +129,9 @@ model Goal {
   // "frontend-to-fullstack") — src/data/roadmapTemplates.js'ga qarang.
   // Andozasiz, foydalanuvchi qo'lda yaratgan bo'lsa — null.
   templateKey String?
+  // Aniqroq yo'l xaritasi uchun: kuniga ajratiladigan soat va muddat
+  dailyHours Float?
+  deadline   String? // "YYYY-MM-DD"
   status      String   @default("active") // active | completed | archived
   // Yo'l xaritasi sahifasidagi carousel tartibi (kichikdan kattaga)
   order       Int      @default(0)
@@ -142,6 +155,9 @@ model RoadmapStep {
   // Dashboard'da "Level N" ostida ko'rinadigan qisqa unvon
   // (masalan "Junior Backend"). Bo'sh qoldirilsa, Goal.title ishlatiladi.
   stageLabel  String?
+  estimateDays    Int?
+  successCriteria String?
+  tasks           String[]  @default([])
   // Tog' bo'ylab pastdan tepaga tartib (0 = eng past bosqich)
   order       Int       @default(0)
   completed   Boolean   @default(false)
@@ -294,4 +310,54 @@ model DailyReview {
   @@index([userId, mode, date])
   @@index([userId, mode, weekId])
   @@map("daily_reviews")
+}
+
+// Sabot (intizom XP) jurnali. sourceKey takrorlanmas — bitta ish uchun ikki marta ball berilmaydi.
+model XpEvent {
+  id        String   @id @default(uuid())
+  source    String // habit | perfect | mission | step | challenge | pomodoro | penalty
+  sourceKey String
+  date      String // "YYYY-MM-DD", foydalanuvchi vaqt mintaqasida
+  amount    Int
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceKey])
+  @@index([userId, date])
+  @@map("xp_events")
+}
+
+model Challenge {
+  id          String    @id @default(uuid())
+  date        String
+  slot        Int
+  title       String
+  description String?
+  difficulty  String // easy | medium | hard
+  status      String    @default("offered") // offered | accepted | declined | completed
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, slot])
+  @@map("challenges")
+}
+
+model PomodoroSession {
+  id         String    @id @default(uuid())
+  plannedMin Int
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  status     String    @default("running") // running | completed | cancelled
+  label      String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@map("pomodoro_sessions")
 }

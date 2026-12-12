@@ -11,6 +11,10 @@ import missionRoutes from "./routes/mission.routes.js";
 import reviewRoutes from "./routes/review.routes.js";
 import telegramRoutes from "./routes/telegram.routes.js";
 import goalRoutes from "./routes/goal.routes.js";
+import disciplineRoutes from "./routes/discipline.routes.js";
+import challengeRoutes from "./routes/challenge.routes.js";
+import pomodoroRoutes from "./routes/pomodoro.routes.js";
+import prayerRoutes from "./routes/prayer.routes.js";
 import prisma from "./lib/prisma.js";
 
 const app = express();
@@ -63,6 +67,10 @@ app.use("/api/missions", missionRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/telegram", telegramRoutes);
 app.use("/api/goals", goalRoutes);
+app.use("/api/discipline", disciplineRoutes);
+app.use("/api/challenges", challengeRoutes);
+app.use("/api/pomodoro", pomodoroRoutes);
+app.use("/api/prayer", prayerRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
