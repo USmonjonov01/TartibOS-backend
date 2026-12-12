@@ -3,6 +3,7 @@ import {bot} from "../lib/telegram.js";
 import env from "../config/env.js";
 import { getTodayStatusForUser, getWeekOverviewForUser, markHabitDoneForUser } from "./habits.js";
 import { getMissionOverviewForUser } from "./missions.js";
+import { handleChallengeCallback } from "./challenges.js";
 
 const findUserByChatId = (chatId) => prisma.user.findUnique({ where: { telegramChatId: String(chatId) } });
 
@@ -211,7 +212,7 @@ const handleCallbackQuery = async (query) => {
     const chatId = query.message.chat.id;
     const [action, routineId] = (query.data || "").split(":");
 
-    if (action !== "done") {
+    if (action !== "done" && action !== "ch") {
         await bot.answerCallbackQuery(query.id);
         return;
     }
@@ -219,6 +220,11 @@ const handleCallbackQuery = async (query) => {
     const user = await findUserByChatId(chatId);
     if (!user) {
         await bot.answerCallbackQuery(query.id, { text: "Hisob bog'lanmagan", show_alert: true });
+        return;
+    }
+
+    if (action === "ch") {
+        await handleChallengeCallback(query, user);
         return;
     }
 
