@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import prisma from "../lib/prisma.js";
 import { bot } from "../lib/telegram.js";
-import { ensureTodayChallenge, getAvailableAt, changeStatus, findToday, withXp } from "../lib/challenges.js";
-import { getHHMM, getDateStr } from "../lib/date.js";
+import { ensureTodayChallenge, getAvailableAt, changeStatus, withXp } from "../lib/challenges.js";
+import { getHHMM } from "../lib/date.js";
 
 const STOP_AFTER = "22:00"; // kechasi xabar yuborilmaydi
 
@@ -58,17 +58,18 @@ const tick = async () => {
             const timezone = user.timezone || "Asia/Tashkent";
             const now = getHHMM(timezone);
             if (now >= STOP_AFTER) continue;
-            // Bugun allaqachon bor (ilovada yaratilgan yoki yuborilgan) — qayta yubormaymiz
-            if ((await findToday(user.id, getDateStr(timezone))).length) continue;
             if (now < (await getAvailableAt(user.id))) continue;
 
-            const { challenges, created } = await ensureTodayChallenge(user.id);
-            if (!created) continue;
-            const challenge = withXp(challenges[0]);
+            // Ilovada allaqachon yaratilgan bo'lsa ham, javob berilmagan chellenj botga bir marta boradi
+            const { challenges } = await ensureTodayChallenge(user.id);
+            const first = challenges[0];
+            if (!first || first.status !== "offered" || first.telegramSentAt) continue;
+            const challenge = withXp(first);
             await bot.sendMessage(user.telegramChatId, render(challenge), {
                 parse_mode: "HTML",
                 reply_markup: { inline_keyboard: keyboard(challenge) },
             });
+            await prisma.challenge.update({ where: { id: first.id }, data: { telegramSentAt: new Date() } });
         } catch (err) {
             console.error(`[telegram] Chellenj yuborishda xato (user ${user.id}):`, err.message);
         }

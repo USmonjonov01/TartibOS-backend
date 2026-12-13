@@ -4,6 +4,8 @@ import env from "../config/env.js";
 import { getTodayStatusForUser, getWeekOverviewForUser, markHabitDoneForUser } from "./habits.js";
 import { getMissionOverviewForUser } from "./missions.js";
 import { handleChallengeCallback } from "./challenges.js";
+import { startGoalFlow, cancelGoalFlow, handleGoalText, handleGoalCallback } from "./goalFlow.js";
+import { sendSummary } from "./summary.js";
 
 const findUserByChatId = (chatId) => prisma.user.findUnique({ where: { telegramChatId: String(chatId) } });
 
@@ -35,6 +37,7 @@ const MAIN_KEYBOARD = {
     keyboard: [
         [{ text: `${ICON.habits} Bugungi holat` }, { text: `${ICON.missions} Missiyalar` }],
         [{ text: `${ICON.weekly} Haftalik` }, { text: `${ICON.stats} Statistika` }],
+        [{ text: "🗺 Yangi maqsad" }, { text: "🧠 Xulosa" }],
         [{ text: `${ICON.app} Ilova` }, { text: `${ICON.help} Yordam` }],
     ],
     resize_keyboard: true,
@@ -97,6 +100,8 @@ const helpText =
     `${ICON.missions} <b>Missiyalar</b> (/missiyalar) — bugungi va kechikkan maqsadlar\n` +
     `${ICON.weekly} <b>Haftalik</b> (/haftalik) — hafta bo'yicha kunma-kun ko'rinish\n` +
     `${ICON.stats} <b>Statistika</b> (/stats) — qisqacha umumiy tahlil\n` +
+    `🗺 <b>Yangi maqsad</b> (/maqsad) — AI strategiya va yo'l xaritasi\n` +
+    `🧠 <b>Xulosa</b> (/xulosa) — haftalik AI tahlil\n` +
     `${ICON.app} <b>Ilova</b> (/app) — to'liq interfeys: belgilash, baholash, sabab yozish\n\n` +
     `${ICON.time} Odatingiz vaqti kelganda, o'zim eslataman — hech narsa yozishingiz shart emas.`;
 
@@ -212,7 +217,7 @@ const handleCallbackQuery = async (query) => {
     const chatId = query.message.chat.id;
     const [action, routineId] = (query.data || "").split(":");
 
-    if (action !== "done" && action !== "ch") {
+    if (!["done", "ch", "gf"].includes(action)) {
         await bot.answerCallbackQuery(query.id);
         return;
     }
@@ -220,6 +225,11 @@ const handleCallbackQuery = async (query) => {
     const user = await findUserByChatId(chatId);
     if (!user) {
         await bot.answerCallbackQuery(query.id, { text: "Hisob bog'lanmagan", show_alert: true });
+        return;
+    }
+
+    if (action === "gf") {
+        await handleGoalCallback(query, user);
         return;
     }
 
@@ -260,6 +270,9 @@ export const registerBotCommands = () => {
         { command: "missiyalar", description: "🎯 Bugungi va kechikkan missiyalar" },
         { command: "haftalik", description: "📅 Hafta bo'yicha ko'rinish" },
         { command: "stats", description: "📊 Qisqacha statistika" },
+        { command: "maqsad", description: "🗺 Yangi maqsad va strategiya" },
+        { command: "xulosa", description: "🧠 Haftalik AI xulosa" },
+        { command: "bekor", description: "✖️ Maqsad suhbatini bekor qilish" },
         { command: "app", description: "📱 To'liq ilovani ochish" },
         { command: "yordam", description: "❓ Bot nima qila oladi" },
     ]).catch((err) => console.error("[telegram] setMyCommands xatosi:", err.message));
@@ -271,6 +284,20 @@ export const registerBotCommands = () => {
     bot.onText(/\/stats|^📊 Statistika$/, (msg) => handleStats(msg).catch(console.error));
     bot.onText(/\/app|^📱 Ilova$/, (msg) => handleApp(msg).catch(console.error));
     bot.onText(/\/yordam|\/help|^❓ Yordam$/, (msg) => handleHelp(msg).catch(console.error));
+    // Faqat bog'langan foydalanuvchi uchun
+    const withUser = (handler) => async (msg) => {
+        const user = await findUserByChatId(msg.chat.id);
+        if (!user) return send(msg.chat.id, notLinkedText);
+        return handler(msg.chat.id, user);
+    };
+    bot.onText(/^\/maqsad|^🗺 Yangi maqsad$/, (msg) => withUser(startGoalFlow)(msg).catch(console.error));
+    bot.onText(/^\/xulosa|^🧠 Xulosa$/, (msg) => withUser(sendSummary)(msg).catch(console.error));
+    bot.onText(/^\/bekor/, (msg) => cancelGoalFlow(msg.chat.id).catch(console.error));
+    const menuTexts = new Set(MAIN_KEYBOARD.keyboard.flat().map((k) => k.text));
+    bot.on("message", (msg) => {
+        if (!msg.text || msg.text.startsWith("/") || menuTexts.has(msg.text)) return;
+        handleGoalText(msg.chat.id, msg.text).catch(console.error);
+    });
     bot.on("callback_query", (query) => handleCallbackQuery(query).catch(console.error));
 
     console.log("[telegram] Bot buyruqlari ro'yxatdan o'tkazildi");
