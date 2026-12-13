@@ -211,52 +211,58 @@ export const createStrategy = async (req, res, next) => {
     }
 };
 
+// Sayt va Telegram bot bitta yaratish mantig'ini ishlatadi
+export const createGoalFor = async (userId, data) => {
+    const template = data.templateKey ? findTemplate(data.templateKey) : null;
+
+    // Ustunlik tartibi: foydalanuvchi tahrirlagan/tasdiqlagan AI bosqichlari
+    // (data.steps) > statik andoza (template) > bosqichsiz (bo'sh Goal).
+    const stepsToCreate = data.steps?.length
+        ? data.steps
+        : template
+          ? template.steps
+          : null;
+
+    const lastGoal = await prisma.goal.findFirst({
+        where: { userId: userId },
+        orderBy: { order: "desc" },
+    });
+    const nextOrder = (lastGoal?.order ?? -1) + 1;
+
+    const goal = await prisma.goal.create({
+        data: {
+            title: data.title,
+            description: data.description || null,
+            dailyHours: data.dailyHours ?? null,
+            deadline: data.deadline || null,
+            freeTimes: data.freeTimes || [],
+            daysPerWeek: data.daysPerWeek ?? null,
+            strategy: normalizeStrategy(data.strategy) ?? undefined,
+            templateKey: data.steps?.length ? null : (template?.key ?? null),
+            order: nextOrder,
+            userId: userId,
+            steps: stepsToCreate
+                ? {
+                      create: stepsToCreate.map((s, i) => ({
+                          title: s.title,
+                          stageLabel: s.stageLabel,
+                          estimateDays: s.estimateDays ?? null,
+                          successCriteria: s.successCriteria || null,
+                          tasks: s.tasks || [],
+                          order: i,
+                      })),
+                  }
+                : undefined,
+        },
+        include: { steps: { orderBy: { order: "asc" } } },
+    });
+    return goal;
+};
+
 export const createGoal = async (req, res, next) => {
     try {
         const data = createGoalSchema.parse(req.body);
-        const template = data.templateKey ? findTemplate(data.templateKey) : null;
-
-        // Ustunlik tartibi: foydalanuvchi tahrirlagan/tasdiqlagan AI bosqichlari
-        // (data.steps) > statik andoza (template) > bosqichsiz (bo'sh Goal).
-        const stepsToCreate = data.steps?.length
-            ? data.steps
-            : template
-              ? template.steps
-              : null;
-
-        const lastGoal = await prisma.goal.findFirst({
-            where: { userId: req.user.id },
-            orderBy: { order: "desc" },
-        });
-        const nextOrder = (lastGoal?.order ?? -1) + 1;
-
-        const goal = await prisma.goal.create({
-            data: {
-                title: data.title,
-                description: data.description || null,
-                dailyHours: data.dailyHours ?? null,
-                deadline: data.deadline || null,
-                freeTimes: data.freeTimes || [],
-                daysPerWeek: data.daysPerWeek ?? null,
-                strategy: normalizeStrategy(data.strategy) ?? undefined,
-                templateKey: data.steps?.length ? null : (template?.key ?? null),
-                order: nextOrder,
-                userId: req.user.id,
-                steps: stepsToCreate
-                    ? {
-                          create: stepsToCreate.map((s, i) => ({
-                              title: s.title,
-                              stageLabel: s.stageLabel,
-                              estimateDays: s.estimateDays ?? null,
-                              successCriteria: s.successCriteria || null,
-                              tasks: s.tasks || [],
-                              order: i,
-                          })),
-                      }
-                    : undefined,
-            },
-            include: { steps: { orderBy: { order: "asc" } } },
-        });
+        const goal = await createGoalFor(req.user.id, data);
 
         res.status(201).json({ goal });
     } catch (err) {

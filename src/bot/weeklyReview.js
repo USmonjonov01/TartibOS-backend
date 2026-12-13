@@ -3,17 +3,13 @@ import prisma from "../lib/prisma.js";
 import { bot } from "../lib/telegram.js";
 import { getNowParts, getISOWeekIdFromDate } from "../lib/date.js";
 import { buildAndSaveWeeklyConclusion } from "../controllers/week.controller.js";
+import { sendLong } from "./text.js";
 
-// Bot ulangan foydalanuvchiga tayyor AI xulosadan qisqa ko'rinish yuboradi —
-// bot/reminders.js:sendReminder bilan bir xil uslub (HTML parse_mode).
-const notifyTelegram = async (user, weekId, ai) => {
+// Xulosa kechasi tuziladi, Telegram'ga esa dushanba ertalab to'liq yuboriladi.
+const notifyTelegram = async (user, weekId, conclusion) => {
     if (!bot || !user.telegramChatId) return;
-
-    const preview = ai.conclusion.length > 220 ? `${ai.conclusion.slice(0, 217)}...` : ai.conclusion;
-    const text = `📊 <b>Haftalik xulosangiz tayyor</b> (${weekId})\n\n${preview}\n\nTo'liq matnni "Sharh" bo'limida ko'rishingiz mumkin.`;
-
     try {
-        await bot.sendMessage(user.telegramChatId, text, { parse_mode: "HTML" });
+        await sendLong(user.telegramChatId, `📊 <b>Haftalik xulosangiz tayyor</b> (${weekId})`, conclusion);
     } catch (err) {
         console.error(`[weeklyReview] Telegram xabarini yuborishda xato (user ${user.id}):`, err.message);
     }
@@ -35,7 +31,10 @@ const tick = async () => {
             // ishonchli ushlab qolish uchun yetarli oyna (tick har 10 daqiqada
             // ishlaydi, shuning uchun bu oyna hech qachon butunlay o'tkazib
             // yuborilmaydi).
-            if (parts.dayKey !== "mon" || parts.hour !== "00" || Number(parts.minute) >= 15) continue;
+            const generateNow = parts.hour === "00" && Number(parts.minute) < 15;
+            // cron har 10 daqiqada — bu oynaga faqat bir marta tushadi
+            const sendNow = parts.hour === "08" && Number(parts.minute) < 10;
+            if (parts.dayKey !== "mon" || (!generateNow && !sendNow)) continue;
 
             const localMidnight = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00`);
             const yesterday = new Date(localMidnight);
@@ -47,10 +46,12 @@ const tick = async () => {
             });
             // Bu hafta hech qanday faollik kuzatilmagan (Week yozuvi yo'q) yoki
             // AI xulosasi allaqachon yaratilgan bo'lsa — o'tkazib yuboramiz.
-            if (!week || week.conclusion) continue;
+            if (!week) continue;
 
-            const { ai } = await buildAndSaveWeeklyConclusion({ userId: user.id, weekId: justEndedWeekId });
-            await notifyTelegram(user, justEndedWeekId, ai);
+            if (generateNow && !week.conclusion) {
+                await buildAndSaveWeeklyConclusion({ userId: user.id, weekId: justEndedWeekId });
+            }
+            if (sendNow && week.conclusion) await notifyTelegram(user, justEndedWeekId, week.conclusion);
         } catch (err) {
             // Bitta foydalanuvchida xato (masalan AI vaqtincha ishlamasa) bo'lsa
             // ham, qolganlar uchun scheduler davom etadi — keyingi 10 daqiqalik

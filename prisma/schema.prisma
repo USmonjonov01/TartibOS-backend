@@ -343,6 +343,7 @@ model Challenge {
   difficulty  String // easy | medium | hard
   status      String    @default("offered") // offered | accepted | declined | completed
   completedAt DateTime?
+  telegramSentAt DateTime?
   createdAt   DateTime  @default(now())
 
   userId String
