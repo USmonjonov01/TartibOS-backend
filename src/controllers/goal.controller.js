@@ -1,6 +1,7 @@
 import prisma from "../lib/prisma.js";
 import { roadmapTemplates, findTemplate } from "../data/roadmapTemplates.js";
-import { generateRoadmapSteps } from "../lib/aiRoadmap.js";
+import { generateRoadmap, generateStrategy } from "../lib/aiRoadmap.js";
+import { normalizeStrategy } from "../lib/strategy.js";
 import { generateRoutinePlan } from "../lib/aiRoutine.js";
 import {
     createGoalSchema,
@@ -9,6 +10,7 @@ import {
     updateStepSchema,
     generateStepsSchema,
     generateRoutineSchema,
+    strategySchema,
 } from "../validators/goal.validators.js";
 import { award, revoke, todayFor, XP, safely } from "../lib/discipline.js";
 
@@ -43,19 +45,19 @@ export const listGoals = async (req, res, next) => {
 // yoki o'chirib, keyin createGoal orqali haqiqiy Goal yaratadi.
 export const generateSteps = async (req, res, next) => {
     try {
-        const { title, description, dailyHours, deadline } = generateStepsSchema.parse(req.body);
+        const { title, ...input } = generateStepsSchema.parse(req.body);
         // VAQTINCHALIK DIAGNOSTIKA LOGI — description backendga to'g'ri
         // yetib kelayotganini tasdiqlash uchun. Muammo hal bo'lgach, bu
         // qatorni olib tashlashingiz mumkin.
         console.log(
-            `[goals/generate] title="${title}" description=${description ? `"${description.slice(0, 80)}..."` : "(bo'sh — yuborilmagan)"}`
+            `[goals/generate] title="${title}" description=${input.description ? "bor" : "yo'q"}`
         );
-        const steps = await generateRoadmapSteps(title, { description, dailyHours, deadline });
+        const { steps, strategy } = await generateRoadmap(title, input);
         if (steps.length === 0) {
             console.error("[goals/generate] AI bo'sh javob qaytardi, title:", title);
             return res.status(502).json({ message: "AI bosqich taklif qila olmadi. Qo'lda qo'shing." });
         }
-        res.json({ steps });
+        res.json({ steps, strategy });
     } catch (err) {
         if (err.code === "AI_NOT_CONFIGURED") {
             console.error("[goals/generate] AI sozlanmagan:", err.message);
@@ -124,6 +126,41 @@ export const generateRoutine = async (req, res, next) => {
     }
 };
 
+// Mavjud maqsadga strategiya tuzib saqlaydi (bosqichlar o'zgarmaydi).
+export const createStrategy = async (req, res, next) => {
+    try {
+        const input = strategySchema.parse(req.body ?? {});
+        const goal = await prisma.goal.findFirst({
+            where: { id: req.params.goalId, userId: req.user.id },
+            include: { steps: { orderBy: { order: "asc" } } },
+        });
+        if (!goal) return res.status(404).json({ message: "Maqsad topilmadi" });
+
+        const plan = {
+            dailyHours: input.dailyHours ?? goal.dailyHours,
+            daysPerWeek: input.daysPerWeek ?? goal.daysPerWeek,
+            freeTimes: input.freeTimes ?? goal.freeTimes,
+            deadline: input.deadline ?? goal.deadline,
+        };
+        const strategy = await generateStrategy(goal, plan);
+        const updated = await prisma.goal.update({
+            where: { id: goal.id },
+            data: { ...plan, strategy },
+            include: { steps: { orderBy: { order: "asc" } } },
+        });
+        res.json({ goal: updated });
+    } catch (err) {
+        if (err.code === "AI_NOT_CONFIGURED") {
+            return res.status(503).json({ message: "AI xizmati hozircha sozlanmagan." });
+        }
+        if (err.code === "AI_REQUEST_FAILED" || err.code === "AI_PARSE_FAILED") {
+            console.error(`[goals/strategy] ${err.code}:`, err.message);
+            return res.status(502).json({ message: "AI strategiya tuza olmadi. Qayta urinib ko'ring." });
+        }
+        next(err);
+    }
+};
+
 export const createGoal = async (req, res, next) => {
     try {
         const data = createGoalSchema.parse(req.body);
@@ -149,6 +186,9 @@ export const createGoal = async (req, res, next) => {
                 description: data.description || null,
                 dailyHours: data.dailyHours ?? null,
                 deadline: data.deadline || null,
+                freeTimes: data.freeTimes || [],
+                daysPerWeek: data.daysPerWeek ?? null,
+                strategy: normalizeStrategy(data.strategy) ?? undefined,
                 templateKey: data.steps?.length ? null : (template?.key ?? null),
                 order: nextOrder,
                 userId: req.user.id,

@@ -1,4 +1,5 @@
 import { generateJson } from "./aiClient.js";
+import { TIME_SLOTS } from "./strategy.js";
 
 // Frontend'dagi Routine sahifasi bilan bir xil kategoriyalar/ikonlar
 // (src/components/Routine/index.jsx). Ikon foydalanuvchi qo'lda yaratgan
@@ -162,6 +163,13 @@ export async function generateRoutinePlan({ goal, existingRoutines = [], dailyHo
         `Hozirgi e'tibor markazi (birinchi bajarilmagan bosqichlar):`,
         focus.map((s) => `- ${s.title}`).join("\n") || "- yo'q",
         `Kuniga maqsadga ajrata oladigan vaqt: ${dailyHours ?? 2} soat`,
+        goal.freeTimes?.length
+            ? `Foydalanuvchining bo'sh vaqti: ${goal.freeTimes.map((k) => TIME_SLOTS[k]).join(", ")}. Maqsadga oid odatlar FAQAT shu oraliqlarda bo'lsin.`
+            : null,
+        goal.daysPerWeek ? `Haftada maqsad ustida ishlaydigan kunlar: ${goal.daysPerWeek}` : null,
+        goal.strategy?.weeklyPlan?.length
+            ? `Kelishilgan haftalik reja (odatlar shunga mos bo'lsin):\n${goal.strategy.weeklyPlan.map((d) => `- ${d.day} ${d.time}: ${d.activity}`).join("\n")}`
+            : null,
         `Mavjud odatlar (ularning vaqtlarini band qilma, nomlarini takrorlama):`,
         formatExisting(existingRoutines),
     ]

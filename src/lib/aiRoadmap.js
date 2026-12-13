@@ -1,4 +1,20 @@
 import { generateJson } from "./aiClient.js";
+import { describePlanInput, normalizeStrategy, deadlineWarning } from "./strategy.js";
+
+const STRATEGY_RULES = `"strategy" — bosqichlar ro'yxatidan ALOHIDA, maqsadga QANDAY yetishni tushuntiruvchi reja.
+Umumiy gaplar ("tirishqoq bo'ling", "har kuni mashq qiling") YOZMA — faqat shu maqsad va shu
+foydalanuvchining vaqtiga mos aniq qarorlar:
+- "summary": hozirgi nuqta, yakuniy natija va tanlangan yo'l (2–3 gap).
+- "approach": 3–5 ta asosiy tamoyil: nimaga ko'proq vaqt beriladi, nima ataylab keyinga qoldiriladi
+  va NEGA, vaqt nazariya/amaliyot/takrorlash o'rtasida necha foizda bo'linadi.
+- "phases": 3–5 ta faza: {"title","weeks" (masalan "1–6-hafta"),"focus","milestone" (faza oxirida
+  o'lchab bo'ladigan natija)}.
+- "weeklyPlan": namunaviy bir hafta. Faqat foydalanuvchining BO'SH VAQTI ichida, kunlik soatidan
+  oshirmay, haftalik ish kunlari soniga teng: {"day" (o'zbekcha hafta kuni),"time" ("19:00–21:00"),"activity"}.
+- "firstWeek": shu haftaning o'zida boshlash uchun 3–5 ta aniq ish.
+- "resources": 3–6 ta haqiqiy, mashhur manba yoki vosita. Ishonching komil bo'lmasa havola yozma.
+- "risks": 2–4 ta {"risk" (odam odatda qayerda to'xtab qoladi),"solution"}.
+- "warning": muddat yoki vaqt real bo'lmasa, halol ogohlantirish. Aks holda bo'sh satr.`;
 
 // Yo'l xaritasi uzunligi. Avval 5–8 bosqich edi — foydalanuvchiga "yo'l aniq"
 // degan ishonch bermasdi. Endi 15–20: boshidan oxirigacha to'liq yo'l.
@@ -57,13 +73,15 @@ Qat'iy qoidalar:
   qo'shni bosqichlar bir xil unvonga ega bo'lishi mumkin, lekin oxirgisi eng yuqori bo'lsin.
 - Javobni FAQAT quyidagi JSON formatida qaytar, boshqa hech qanday matn, izoh yoki
   markdown belgisisiz:
-{"steps":[{"title":"...","stageLabel":"...","estimateDays":14,"successCriteria":"...","tasks":["...","..."]}]}
+{"strategy":{...},"steps":[{"title":"...","stageLabel":"...","estimateDays":14,"successCriteria":"...","tasks":["...","..."]}]}
 Qo'shimcha maydonlar:
 - "estimateDays" — ko'rsatilgan kunlik vaqt bilan shu bosqichga ketadigan kunlar (butun son).
   Muddat berilgan bo'lsa, barcha bosqichlar yig'indisi muddatga sig'sin. Sig'masa, bosqichlarni
   sun'iy qisqartirma — real kunlarni yoz.
 - "successCriteria" — "bajarildi" deyish uchun aniq, o'lchanadigan mezon (1 gap).
-- "tasks" — bosqich ichidagi 2–4 ta kichik, aniq vazifa.`;
+- "tasks" — bosqich ichidagi 2–4 ta kichik, aniq vazifa.
+
+${STRATEGY_RULES}`;
 
 // Xom AI javobini tozalaydi: bo'sh/takror bosqichlarni tashlaydi, uzunlikni
 // cheklaydi va MAX_STEPS'dan ortig'ini kesadi.
@@ -102,13 +120,10 @@ export function normalizeSteps(parsed) {
 // AI juda qisqa xarita (MIN_STEPS'dan kam) qaytarsa, bir marta qayta so'raydi.
 // API kaliti yo'q yoki chaqiruv muvaffaqiyatsiz bo'lsa, xato tashlaydi — controller
 // buni tutib, foydalanuvchiga tushunarli xabar qaytaradi.
-export async function generateRoadmapSteps(goalTitle, { description, dailyHours, deadline } = {}) {
-    const planLine = [
-        `Bugungi sana: ${new Date().toISOString().slice(0, 10)}`,
-        `Kunlik ajratiladigan vaqt: ${dailyHours ?? 2} soat`,
-        deadline ? `Muddat: ${deadline}` : "Muddat belgilanmagan",
-    ].join("\n");
+export async function generateRoadmap(goalTitle, { description, ...plan } = {}) {
+    const planLine = describePlanInput(plan);
     let best = [];
+    let strategy = null;
     const trimmedDescription = String(description || "").trim().slice(0, 600);
     const contextLine = trimmedDescription
         ? `--- FOYDALANUVCHI YOZGAN IZOH (hozirgi holati) ---\n${trimmedDescription}\n--- IZOH TUGADI ---\nMUHIM: yuqoridagi izohni albatta o'qib, boshlanish nuqtasi va bosqichlar chuqurligini SHUNGA moslashtiring — bu shunchaki qo'shimcha ma'lumot emas, aynan shu yo'l xaritasi kimga mo'ljallanganini belgilaydi.`
@@ -137,7 +152,11 @@ export async function generateRoadmapSteps(goalTitle, { description, dailyHours,
         });
 
         const steps = normalizeSteps(parsed);
-        if (steps.length > best.length) best = steps;
+        const parsedStrategy = normalizeStrategy(parsed?.strategy);
+        if (steps.length > best.length) {
+            best = steps;
+            strategy = parsedStrategy || strategy;
+        }
         if (best.length >= MIN_STEPS) break;
     }
 
@@ -145,5 +164,34 @@ export async function generateRoadmapSteps(goalTitle, { description, dailyHours,
         // Render loglarida ko'rinishi uchun: AI ikki urinishda ham qisqa xarita bergan
         console.warn(`[aiRoadmap] AI ${best.length} ta bosqich qaytardi (kutilgan ${TARGET_MIN}–${MAX_STEPS}): "${goalTitle}"`);
     }
-    return best;
+    const warning = deadlineWarning(best, plan.deadline);
+    if (strategy && warning) strategy.warning = warning;
+    return { steps: best, strategy };
+}
+
+const STRATEGY_PROMPT = `Sen TartibOS ilovasida strategiya tuzuvchi maslahatchisan. Foydalanuvchining maqsadi
+va mavjud bosqichlari berilgan. Bosqichlarni o'zgartirma — ularga mos strategiya tuz.
+O'zbek tilida (lotin). Faqat JSON: {"strategy":{...}}
+
+${STRATEGY_RULES}`;
+
+// Avval yaratilgan maqsadlar uchun: bosqichlarga tegmasdan strategiya qo'shadi.
+export async function generateStrategy(goal, plan) {
+    const userText = [
+        `Maqsad: ${goal.title}`,
+        goal.description ? `Hozirgi holati: ${goal.description}` : null,
+        describePlanInput(plan),
+        "Bosqichlar:",
+        goal.steps.map((s, i) => `${i + 1}. ${s.title}${s.completed ? " (bajarilgan)" : ""}`).join("\n") || "yo'q",
+    ]
+        .filter(Boolean)
+        .join("\n");
+    const parsed = await generateJson({ systemPrompt: STRATEGY_PROMPT, userText, thinkingLevel: "high" });
+    const strategy = normalizeStrategy(parsed?.strategy);
+    if (!strategy) {
+        const err = new Error("AI yaroqli strategiya qaytarmadi");
+        err.code = "AI_PARSE_FAILED";
+        throw err;
+    }
+    return strategy;
 }
