@@ -1,3 +1,5 @@
+import { TIME_SLOTS } from "../lib/strategy.js";
+import { z } from "zod";
 import prisma from "../lib/prisma.js";
 import { roadmapTemplates, findTemplate } from "../data/roadmapTemplates.js";
 import { generateRoadmap, generateStrategy } from "../lib/aiRoadmap.js";
@@ -13,6 +15,12 @@ import {
     strategySchema,
 } from "../validators/goal.validators.js";
 import { award, revoke, todayFor, XP, safely } from "../lib/discipline.js";
+
+const suggestRoutineSchema = z.object({
+    dailyHours: z.number().min(0.25).max(12).optional(),
+    freeTimes: z.array(z.enum(Object.keys(TIME_SLOTS))).max(5).optional(),
+    daysPerWeek: z.number().int().min(1).max(7).optional(),
+});
 
 // Frontend'dagi Goal yaratish formasi shu ro'yxatdan andoza tanlash imkonini
 // beradi. Andoza tanlanmasa, bo'sh Goal yaratiladi.
@@ -113,6 +121,48 @@ export const generateRoutine = async (req, res, next) => {
         );
 
         res.status(201).json({ routines });
+    } catch (err) {
+        if (err.code === "AI_NOT_CONFIGURED") {
+            console.error("[goals/routine] AI sozlanmagan:", err.message);
+            return res.status(503).json({ message: "AI xizmati hozircha sozlanmagan. Kun tartibini qo'lda qo'shing." });
+        }
+        if (err.code === "AI_REQUEST_FAILED" || err.code === "AI_PARSE_FAILED") {
+            console.error(`[goals/routine] ${err.code}:`, err.message);
+            return res.status(502).json({ message: "AI kun tartibini tuza olmadi. Qayta urinib ko'ring." });
+        }
+        next(err);
+    }
+};
+
+// Faqat TAKLIF: hech narsa saqlanmaydi. Foydalanuvchi vaqtini tahrirlab,
+// tanlaganlarini oddiy POST /routines orqali o'zi qo'shadi.
+export const suggestRoutine = async (req, res, next) => {
+    try {
+        const { dailyHours, freeTimes, daysPerWeek } = suggestRoutineSchema.parse(req.body ?? {});
+
+        const goal = await prisma.goal.findFirst({
+            where: { id: req.params.goalId, userId: req.user.id },
+            include: { steps: { orderBy: { order: "asc" } } },
+        });
+        if (!goal) return res.status(404).json({ message: "Maqsad topilmadi" });
+
+        const existingRoutines = await prisma.routine.findMany({
+            where: { userId: req.user.id, retired: false, active: true },
+            select: { title: true, start: true, end: true, days: true },
+        });
+
+        const suggestions = await generateRoutinePlan({
+            goal: {
+                ...goal,
+                freeTimes: freeTimes ?? goal.freeTimes,
+                daysPerWeek: daysPerWeek ?? goal.daysPerWeek,
+            },
+            existingRoutines,
+            dailyHours: dailyHours ?? goal.dailyHours ?? undefined,
+            minRoutines: 1,
+        });
+
+        res.json({ suggestions });
     } catch (err) {
         if (err.code === "AI_NOT_CONFIGURED") {
             console.error("[goals/routine] AI sozlanmagan:", err.message);
