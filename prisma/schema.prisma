@@ -132,6 +132,11 @@ model Goal {
   // Aniqroq yo'l xaritasi uchun: kuniga ajratiladigan soat va muddat
   dailyHours Float?
   deadline   String? // "YYYY-MM-DD"
+  // Kunning qaysi qismida bo'sh (lib/strategy.js — TIME_SLOTS) va haftada necha kun
+  freeTimes   String[] @default([])
+  daysPerWeek Int?
+  // AI tuzgan strategiya: yondashuv, fazalar, haftalik jadval, xavflar
+  strategy    Json?
   status      String   @default("active") // active | completed | archived
   // Yo'l xaritasi sahifasidagi carousel tartibi (kichikdan kattaga)
   order       Int      @default(0)

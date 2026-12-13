@@ -13,6 +13,7 @@ import {
     toggleStep,
     generateSteps,
     generateRoutine,
+    createStrategy,
 } from "../controllers/goal.controller.js";
 
 const router = Router();
@@ -32,6 +33,7 @@ const aiLimiter = rateLimit({
 router.get("/templates", listTemplates);
 router.post("/generate", aiLimiter, generateSteps);
 router.post("/:goalId/routine", aiLimiter, generateRoutine);
+router.post("/:goalId/strategy", aiLimiter, createStrategy);
 
 router.get("/", listGoals);
 router.post("/", createGoal);

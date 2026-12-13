@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { TIME_SLOTS } from "../lib/strategy.js";
 
 const planFields = {
+    freeTimes: z.array(z.enum(Object.keys(TIME_SLOTS))).max(5).optional(),
+    daysPerWeek: z.number().int().min(1).max(7).optional().nullable(),
     dailyHours: z.number().min(0.5).max(12).optional().nullable(),
     deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
 };
@@ -13,6 +16,8 @@ const stepDetails = {
 
 export const createGoalSchema = z.object({
     ...planFields,
+    // /generate qaytargan strategiya; server qayta tozalaydi (normalizeStrategy)
+    strategy: z.record(z.unknown()).optional().nullable(),
     title: z.string().trim().min(2, "Maqsad nomi kamida 2 ta belgidan iborat bo'lishi kerak").max(150),
     // Ixtiyoriy: foydalanuvchining hozirgi holati/qo'shimcha konteksti
     // (masalan "hozir junior frontend developerman"). AI yo'l xaritasi va
@@ -50,6 +55,8 @@ export const generateStepsSchema = z.object({
 export const generateRoutineSchema = z.object({
     dailyHours: z.number().min(0.5).max(8).optional(),
 });
+
+export const strategySchema = z.object(planFields);
 
 export const updateGoalSchema = z.object({
     title: z.string().trim().min(2).max(150).optional(),
