@@ -34,6 +34,8 @@ Qat'iy qoidalar:
   bo'lishi mumkin (harakat, dam olish, kun yakuniy sharhi) — lekin ular ham maqsadga mos bo'lsin.
 - Foydalanuvchi kuniga maqsadga ajrata oladigan vaqt beriladi. Maqsadga oid odatlarning
   KUNLIK JAMI davomiyligi shu vaqtdan oshmasin.
+- Har bir odat UZOQ MUDDATLI bo'lsin: oylar davomida takrorlanadi. Bir martalik ish (o'rnatish,
+  ro'yxatdan o'tish, bitta loyiha yaratish) yoki bitta bosqich nomi odat EMAS.
 - Har bir odat 15 daqiqadan 120 daqiqagacha davom etsin.
 - Vaqtlar 24 soatlik "HH:MM" formatida, 06:00 dan 22:30 gacha oralig'ida bo'lsin (uyqu vaqtiga
   tegma). Odatlar bir-birining ustiga tushmasin. "Mavjud odatlar" ro'yxatidagi vaqtlarni
@@ -149,7 +151,7 @@ const formatExisting = (routines) =>
 // goal: { title, steps: [{ title, completed }] }
 // existingRoutines: foydalanuvchining hozirgi faol odatlari
 // dailyHours: kuniga maqsadga ajrata oladigan soat (ixtiyoriy)
-export async function generateRoutinePlan({ goal, existingRoutines = [], dailyHours }) {
+export async function generateRoutinePlan({ goal, existingRoutines = [], dailyHours, minRoutines = MIN_ROUTINES }) {
     const steps = goal.steps || [];
     const focus = steps.filter((s) => !s.completed).slice(0, 5);
 
@@ -182,7 +184,7 @@ export async function generateRoutinePlan({ goal, existingRoutines = [], dailyHo
     const parsed = await generateJson({ systemPrompt: SYSTEM_PROMPT, userText, thinkingLevel: "high" });
     const routines = sanitizeRoutinePlan(parsed, existingRoutines);
 
-    if (routines.length < MIN_ROUTINES) {
+    if (routines.length < minRoutines) {
         const err = new Error(`AI yaroqli kun tartibi tuza olmadi (${routines.length} ta odat qoldi)`);
         err.code = "AI_PARSE_FAILED";
         throw err;
