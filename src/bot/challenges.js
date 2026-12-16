@@ -71,9 +71,23 @@ const tick = async () => {
             });
             await prisma.challenge.update({ where: { id: first.id }, data: { telegramSentAt: new Date() } });
         } catch (err) {
+            // Foydalanuvchi botni bloklagan yoki chat yo'q — har 5 daqiqada qayta urinmaslik uchun ulanishni uzamiz
+            if (isUnreachable(err)) {
+                await prisma.user
+                    .update({ where: { id: user.id }, data: { telegramChatId: null } })
+                    .catch(() => {});
+                console.warn(`[telegram] Foydalanuvchi ${user.id} botga yetib bo'lmaydi, Telegram ulanishi o'chirildi`);
+                continue;
+            }
             console.error(`[telegram] Chellenj yuborishda xato (user ${user.id}):`, err.message);
         }
     }
+};
+
+const isUnreachable = (err) => {
+    const code = err?.response?.statusCode ?? err?.response?.body?.error_code;
+    const msg = String(err?.message || "");
+    return code === 403 || /bot was blocked|user is deactivated|chat not found/i.test(msg);
 };
 
 export const startChallengeScheduler = () => {
