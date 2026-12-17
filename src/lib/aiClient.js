@@ -1,13 +1,15 @@
 import * as gemini from "./providers/geminiProvider.js";
 import * as cloudflare from "./providers/cloudflareProvider.js";
 import * as groq from "./providers/groqProvider.js";
+import { openrouter, workersai, nvidia, cohere } from "./providers/freeProviders.js";
 
 // Provayderlar shu tartibda sinaladi: Gemini (asosiy, bepul) → Cloudflare AI
 // Gateway / GPT-5.5 (pullik, lekin sifatli zaxira) → Groq (bepul, tez,
 // oxirgi zaxira). aiRoadmap.js va aiRoutine.js bu fayldan generateJson'ni
 // import qiladi — ular provayderlar haqida umuman bilmaydi, shuning uchun
 // bu tartibni yoki ro'yxatni o'zgartirish ularga hech qanday ta'sir qilmaydi.
-const PROVIDERS = [gemini, cloudflare, groq];
+// Keyingilar — qo'shimcha bepul zaxiralar (freeProviders.js), kaliti bo'lsagina ishlaydi.
+const PROVIDERS = [gemini, cloudflare, groq, openrouter, workersai, nvidia, cohere];
 
 // Har bir provayderni navbat bilan sinab ko'radi:
 //  - AI_NOT_CONFIGURED bo'lsa (kalit yo'q) — darhol keyingisiga o'tadi, xato yozmaydi
