@@ -86,6 +86,17 @@ export const env = {
     groqApiKey: process.env.GROQ_API_KEY || null,
     groqModel: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
 
+    // Qo'shimcha bepul zaxira provayderlar (hammasi ixtiyoriy)
+    openrouterApiKey: process.env.OPENROUTER_API_KEY || null,
+    openrouterModel: process.env.OPENROUTER_MODEL || "openrouter/free",
+    workersAiToken: process.env.WORKERS_AI_API_TOKEN || null,
+    workersAiAccountId: process.env.WORKERS_AI_ACCOUNT_ID || null,
+    workersAiModel: process.env.WORKERS_AI_MODEL || null,
+    nvidiaApiKey: process.env.NVIDIA_API_KEY || null,
+    nvidiaModel: process.env.NVIDIA_MODEL || null,
+    cohereApiKey: process.env.COHERE_API_KEY || null,
+    cohereModel: process.env.COHERE_MODEL || null,
+
 };
 
 export default env;
