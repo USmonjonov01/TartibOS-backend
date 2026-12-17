@@ -360,6 +360,8 @@ model PomodoroSession {
   endedAt    DateTime?
   status     String    @default("running") // running | completed | cancelled
   label      String?
+  // Vaqt tugagani haqida Telegram'ga xabar yuborilgan payt (bir marta yuboriladi)
+  telegramNotifiedAt DateTime?
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)

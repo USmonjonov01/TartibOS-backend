@@ -4,6 +4,7 @@ import { registerBotCommands } from "./bot/commands.js";
 import { startReminderScheduler } from "./bot/reminders.js";
 import { startWeeklyReviewScheduler } from "./bot/weeklyReview.js";
 import { startChallengeScheduler } from "./bot/challenges.js";
+import { startPomodoroScheduler } from "./bot/pomodoro.js";
 import { bot } from "./lib/telegram.js";
 
 const server = app.listen(env.port, () => {
@@ -14,6 +15,7 @@ registerBotCommands();
 startReminderScheduler();
 startWeeklyReviewScheduler();
 startChallengeScheduler();
+startPomodoroScheduler();
 
 // Graceful shutdown — server to'xtaganda (Ctrl+C, `node --watch` qayta
 // ishga tushirishi, yoki Render'ning deploy vaqtidagi restart'i) botning

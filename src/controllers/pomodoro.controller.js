@@ -1,19 +1,6 @@
 import prisma from "../lib/prisma.js";
 import { startPomodoroSchema } from "../validators/pomodoro.validators.js";
-import { award, todayFor, getTimezone, XP, safely } from "../lib/discipline.js";
-import { getDateStr } from "../lib/date.js";
-
-const GRACE_MS = 15 * 1000;
-
-const todayStats = async (userId) => {
-    const timezone = await getTimezone(userId);
-    const today = getDateStr(timezone);
-    const recent = await prisma.pomodoroSession.findMany({
-        where: { userId, status: "completed", startedAt: { gte: new Date(Date.now() - 48 * 3600 * 1000) } },
-    });
-    const sessions = recent.filter((s) => getDateStr(timezone, s.endedAt) === today);
-    return { count: sessions.length, minutes: sessions.reduce((sum, s) => sum + s.plannedMin, 0) };
-};
+import { todayStats, startSession, finishSession, cancelSession } from "../lib/pomodoro.js";
 
 export const getCurrent = async (req, res, next) => {
     try {
@@ -34,14 +21,7 @@ export const getCurrent = async (req, res, next) => {
 export const start = async (req, res, next) => {
     try {
         const data = startPomodoroSchema.parse(req.body ?? {});
-        const userId = req.user.id;
-        const [, session] = await prisma.$transaction([
-            prisma.pomodoroSession.updateMany({
-                where: { userId, status: "running" },
-                data: { status: "cancelled", endedAt: new Date() },
-            }),
-            prisma.pomodoroSession.create({ data: { ...data, userId } }),
-        ]);
+        const session = await startSession(req.user.id, data);
         res.status(201).json({ session, serverTime: new Date().toISOString() });
     } catch (err) {
         next(err);
@@ -50,34 +30,12 @@ export const start = async (req, res, next) => {
 
 export const finish = async (req, res, next) => {
     try {
-        const userId = req.user.id;
-        const session = await prisma.pomodoroSession.findFirst({
-            where: { id: req.params.id, userId, status: "running" },
-        });
-        if (!session) return res.status(404).json({ message: "Faol pomodoro topilmadi" });
-
-        const remaining = session.startedAt.getTime() + session.plannedMin * 60000 - Date.now();
-        if (remaining > GRACE_MS) {
-            return res.status(409).json({ message: "Vaqt hali tugamagan", remainingMs: remaining });
+        const result = await finishSession(req.user.id, req.params.id);
+        if (result.status === "notfound") return res.status(404).json({ message: "Faol pomodoro topilmadi" });
+        if (result.status === "early") {
+            return res.status(409).json({ message: "Vaqt hali tugamagan", remainingMs: result.remainingMs });
         }
-
-        const { count } = await prisma.pomodoroSession.updateMany({
-            where: { id: session.id, status: "running" },
-            data: { status: "completed", endedAt: new Date() },
-        });
-        const today = await todayStats(userId);
-        let xp = 0;
-        if (count && session.plannedMin >= XP.pomodoroMinMinutes) {
-            const date = await todayFor(userId);
-            const given = await prisma.xpEvent.count({ where: { userId, date, source: "pomodoro" } });
-            if (given < XP.pomodoroDailyMax) {
-                xp = XP.pomodoro;
-                await safely(
-                    award({ userId, source: "pomodoro", sourceKey: `pomodoro:${session.id}`, date, amount: xp })
-                );
-            }
-        }
-        res.json({ xp, today });
+        res.json({ xp: result.xp, today: result.today });
     } catch (err) {
         next(err);
     }
@@ -85,10 +43,7 @@ export const finish = async (req, res, next) => {
 
 export const cancel = async (req, res, next) => {
     try {
-        await prisma.pomodoroSession.updateMany({
-            where: { id: req.params.id, userId: req.user.id, status: "running" },
-            data: { status: "cancelled", endedAt: new Date() },
-        });
+        await cancelSession(req.user.id, req.params.id);
         res.status(204).end();
     } catch (err) {
         next(err);

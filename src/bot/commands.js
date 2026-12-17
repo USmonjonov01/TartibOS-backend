@@ -6,6 +6,7 @@ import { getMissionOverviewForUser } from "./missions.js";
 import { handleChallengeCallback } from "./challenges.js";
 import { startGoalFlow, cancelGoalFlow, handleGoalText, handleGoalCallback } from "./goalFlow.js";
 import { sendSummary } from "./summary.js";
+import { handleFokus, handlePomodoroCallback } from "./pomodoro.js";
 
 const findUserByChatId = (chatId) => prisma.user.findUnique({ where: { telegramChatId: String(chatId) } });
 
@@ -38,6 +39,7 @@ const MAIN_KEYBOARD = {
         [{ text: `${ICON.habits} Bugungi holat` }, { text: `${ICON.missions} Missiyalar` }],
         [{ text: `${ICON.weekly} Haftalik` }, { text: `${ICON.stats} Statistika` }],
         [{ text: "🗺 Yangi maqsad" }, { text: "🧠 Xulosa" }],
+        [{ text: "⏱ Fokus" }],
         [{ text: `${ICON.app} Ilova` }, { text: `${ICON.help} Yordam` }],
     ],
     resize_keyboard: true,
@@ -102,6 +104,7 @@ const helpText =
     `${ICON.stats} <b>Statistika</b> (/stats) — qisqacha umumiy tahlil\n` +
     `🗺 <b>Yangi maqsad</b> (/maqsad) — AI strategiya va yo'l xaritasi\n` +
     `🧠 <b>Xulosa</b> (/xulosa) — haftalik AI tahlil\n` +
+    `⏱ <b>Fokus</b> (/fokus 25) — diqqat taymeri, tugaganda xabar beraman\n` +
     `${ICON.app} <b>Ilova</b> (/app) — to'liq interfeys: belgilash, baholash, sabab yozish\n\n` +
     `${ICON.time} Odatingiz vaqti kelganda, o'zim eslataman — hech narsa yozishingiz shart emas.`;
 
@@ -217,7 +220,7 @@ const handleCallbackQuery = async (query) => {
     const chatId = query.message.chat.id;
     const [action, routineId] = (query.data || "").split(":");
 
-    if (!["done", "ch", "gf"].includes(action)) {
+    if (!["done", "ch", "gf", "fk"].includes(action)) {
         await bot.answerCallbackQuery(query.id);
         return;
     }
@@ -235,6 +238,11 @@ const handleCallbackQuery = async (query) => {
 
     if (action === "ch") {
         await handleChallengeCallback(query, user);
+        return;
+    }
+
+    if (action === "fk") {
+        await handlePomodoroCallback(query, user);
         return;
     }
 
@@ -272,6 +280,7 @@ export const registerBotCommands = () => {
         { command: "stats", description: "📊 Qisqacha statistika" },
         { command: "maqsad", description: "🗺 Yangi maqsad va strategiya" },
         { command: "xulosa", description: "🧠 Haftalik AI xulosa" },
+        { command: "fokus", description: "⏱ Fokus taymeri (masalan: /fokus 25)" },
         { command: "bekor", description: "✖️ Maqsad suhbatini bekor qilish" },
         { command: "app", description: "📱 To'liq ilovani ochish" },
         { command: "yordam", description: "❓ Bot nima qila oladi" },
@@ -292,6 +301,9 @@ export const registerBotCommands = () => {
     };
     bot.onText(/^\/maqsad|^🗺 Yangi maqsad$/, (msg) => withUser(startGoalFlow)(msg).catch(console.error));
     bot.onText(/^\/xulosa|^🧠 Xulosa$/, (msg) => withUser(sendSummary)(msg).catch(console.error));
+    bot.onText(/^\/fokus|^⏱ Fokus$/, (msg) =>
+        withUser((chatId, user) => handleFokus(msg, user))(msg).catch(console.error)
+    );
     bot.onText(/^\/bekor/, (msg) => cancelGoalFlow(msg.chat.id).catch(console.error));
     const menuTexts = new Set(MAIN_KEYBOARD.keyboard.flat().map((k) => k.text));
     bot.on("message", (msg) => {
