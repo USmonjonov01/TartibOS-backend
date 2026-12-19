@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import prisma from "./prisma.js";
 
-// Bir nechta deployment (Render, Railway, ...) BIR bazaga ulansa, quyidagilar
+// Bir nechta deployment (Render, Fly.io, SnapDeploy, ...) BIR bazaga ulansa, quyidagilar
 // faqat bitta nusxada ishlashi kerak: Telegram bot polling (aks holda 409
 // Conflict) va cron/scheduler ishlari (aks holda foydalanuvchiga xabar ikki
 // marta boradi). Buning uchun bazada "ijara" (lease) jadvali ishlatiladi:
