@@ -65,7 +65,8 @@ app.get("/health", async (req, res) => {
             leader: isLeader(),
         });
     } catch (err) {
-        res.status(503).json({ status: "degraded", db: "error", message: err.message });
+        console.error("[health]", err?.message || err);
+        res.status(503).json({ status: "degraded", db: "error" });
     }
 });
 
@@ -77,7 +78,8 @@ app.get("/api/status", async (req, res) => {
             servers: await readStatuses(),
         });
     } catch (err) {
-        res.status(503).json({ message: err.message });
+        console.error("[status]", err?.message || err);
+        res.status(503).json({ message: "Status vaqtincha mavjud emas" });
     }
 });
 
