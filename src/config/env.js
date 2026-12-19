@@ -21,6 +21,25 @@ export const env = {
         .map((o) => o.trim())
         .filter(Boolean),
     nodeEnv: process.env.NODE_ENV || "development",
+    // Bir nechta deployment (Render, Fly.io, Railway, ...) bir bazaga ulansa, bu nusxaning
+    // nomi (masalan "fly", "render", "railway"). /health va /api/status'da ko'rinadi.
+    instanceName: process.env.INSTANCE_NAME || "node",
+    // Boshqa deploymentlar ro'yxati: "render=https://x.onrender.com,railway=https://y.up.railway.app".
+    // Lider nusxa ularning /health manzilini tekshirib turadi. O'zingizni (INSTANCE_NAME)
+    // ro'yxatga qo'shsangiz ham bo'ladi — o'tkazib yuboriladi.
+    peerServers: (process.env.PEER_SERVERS || "")
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .map((item) => {
+            const idx = item.indexOf("=");
+            if (idx < 1) return null;
+            return { name: item.slice(0, idx).trim(), url: item.slice(idx + 1).trim().replace(/\/+$/, "") };
+        })
+        .filter(Boolean),
+    // Tekshirish oralig'i (daqiqa). Bepul serverlar 15 daqiqa trafiksiz uxlaydi — tekshiruv
+    // ularni UYG'OTADI va soat limitini sarflaydi, shuning uchun faqat kerakli peer'larni yozing.
+    peerCheckMinutes: Math.max(1, Number(process.env.PEER_CHECK_MINUTES) || 5),
     // Telegram bot — ixtiyoriy. Token bo'lmasa, bot shunchaki ishga tushmaydi,
     // web API'ga hech qanday ta'sir qilmaydi.
     telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || null,

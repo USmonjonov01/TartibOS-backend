@@ -4,6 +4,7 @@ import {bot} from "../lib/telegram.js";
 import env from "../config/env.js";
 import { getTodayStatusForUser } from "./habits.js";
 import { getHHMM } from "../lib/date.js";
+import { isLeader } from "../lib/leader.js";
 
 const sendReminder = async (user, habit) => {
     const planLine = habit.todayPlan ? `\n📝 <i>${habit.todayPlan}</i>` : "";
@@ -49,6 +50,7 @@ export const startReminderScheduler = () => {
     // Har daqiqada bir marta tekshiradi — odat "start" vaqti aynan shu
     // daqiqaga to'g'ri kelsa, eslatma yuboriladi
     cron.schedule("* * * * *", () => {
+        if (!isLeader()) return; // faqat lider nusxa (src/lib/leader.js)
         tick().catch((err) => console.error("[telegram] Scheduler xatosi:", err));
     });
 
