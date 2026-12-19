@@ -23,6 +23,11 @@ export const requireAuth = async (req, res, next) => {
             return res.status(401).json({ message: "Foydalanuvchi topilmadi" });
         }
 
+        // Parol o'zgargandan (yoki tiklangandan) oldin berilgan tokenlar yaroqsiz
+        if (user.passwordChangedAt && payload.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+            return res.status(401).json({ message: "Token yaroqsiz yoki muddati o'tgan" });
+        }
+
         req.user = { id: user.id, email: user.email, ism: user.ism, level: user.level };
         next();
     } catch {

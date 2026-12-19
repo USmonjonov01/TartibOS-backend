@@ -25,6 +25,8 @@ model User {
   // shuning uchun endi ixtiyoriy. login() controller'i buni tekshirib,
   // parolsiz hisobga oddiy login urinishini tushunarli xabar bilan rad etadi.
   passwordHash String?
+  // Parol o'zgargan payt: shundan oldin berilgan tokenlar yaroqsiz (middleware/auth.js)
+  passwordChangedAt DateTime?
   number       String?
   address      String?
   createdAt    DateTime @default(now())

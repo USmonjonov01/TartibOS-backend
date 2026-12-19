@@ -161,10 +161,12 @@ export const updateMe = async (req, res, next) => {
                     return res.status(401).json({ message: "Joriy parol noto'g'ri" });
                 }
                 updateData.passwordHash = await bcrypt.hash(parol, 12);
+                updateData.passwordChangedAt = new Date();
             } else {
                 // Google-only hisob birinchi marta parol o'rnatmoqda —
                 // joriy parol yo'qligi sababli currentParol talab qilinmaydi.
                 updateData.passwordHash = await bcrypt.hash(parol, 12);
+                updateData.passwordChangedAt = new Date();
             }
         }
 
@@ -182,7 +184,7 @@ export const updateMe = async (req, res, next) => {
             issueVerificationEmail(updated);
         }
 
-        res.json({ user: publicUser(updated) });
+        res.json({ user: publicUser(updated), ...(parol ? { token: signToken({ sub: updated.id }) } : {}) });
     } catch (err) {
         next(err);
     }
@@ -246,6 +248,7 @@ export const resetPassword = async (req, res, next) => {
                 where: { id: record.userId },
                 data: {
                     passwordHash,
+                    passwordChangedAt: new Date(),
                     activities: { create: [{ title: "Parol tiklandi", color: "#E7A94C" }] },
                 },
             }),
@@ -332,7 +335,7 @@ export const googleAuth = async (req, res, next) => {
                         avatarUrl: existingByEmail.avatarUrl || payload.picture,
                         // Email oldindan tasdiqlanmagan bo'lsa, parolni kim qo'yganini bilmaymiz (hujumchi bo'lishi mumkin):
                         // Google ulanganda eski parol o'chiriladi, shunda oldindan egallab qo'yish ishlamaydi.
-                        ...(existingByEmail.emailVerified ? {} : { passwordHash: null }),
+                        ...(existingByEmail.emailVerified ? {} : { passwordHash: null, passwordChangedAt: new Date() }),
                         // Google email'ni allaqachon tasdiqlagan
                         emailVerified: true,
                         emailVerifiedAt: existingByEmail.emailVerifiedAt || new Date(),
