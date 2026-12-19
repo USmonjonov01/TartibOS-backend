@@ -3,6 +3,7 @@ import prisma from "../lib/prisma.js";
 import { bot } from "../lib/telegram.js";
 import { ensureTodayChallenge, getAvailableAt, changeStatus, withXp } from "../lib/challenges.js";
 import { getHHMM } from "../lib/date.js";
+import { isLeader } from "../lib/leader.js";
 
 const STOP_AFTER = "22:00"; // kechasi xabar yuborilmaydi
 
@@ -95,7 +96,7 @@ export const startChallengeScheduler = () => {
     let running = false;
     // AI chaqiruvi sekin bo'lishi mumkin — ustma-ust ishga tushmaydi
     cron.schedule("*/5 * * * *", async () => {
-        if (running) return;
+        if (running || !isLeader()) return; // faqat lider nusxa (src/lib/leader.js)
         running = true;
         try {
             await tick();

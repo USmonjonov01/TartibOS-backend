@@ -5,7 +5,15 @@ import { startReminderScheduler } from "./bot/reminders.js";
 import { startWeeklyReviewScheduler } from "./bot/weeklyReview.js";
 import { startChallengeScheduler } from "./bot/challenges.js";
 import { startPomodoroScheduler } from "./bot/pomodoro.js";
-import { bot } from "./lib/telegram.js";
+import { startBotPolling, stopBotPolling } from "./lib/telegram.js";
+import {
+    startLeaderElection,
+    releaseLeadership,
+    onGainLeadership,
+    onLoseLeadership,
+    INSTANCE_ID,
+} from "./lib/leader.js";
+import { startStatusMonitor } from "./lib/serverStatus.js";
 
 const server = app.listen(env.port, () => {
     console.log(`[server] TartibOS API ${env.port}-portda ishlamoqda (${env.nodeEnv})`);
@@ -16,6 +24,15 @@ startReminderScheduler();
 startWeeklyReviewScheduler();
 startChallengeScheduler();
 startPomodoroScheduler();
+startStatusMonitor();
+
+// Bir nechta deployment bir bazaga ulanganda faqat LIDER nusxa bot polling va
+// cron ishlarini yuritadi (qarang: src/lib/leader.js). Schedulerlar yuqorida
+// har bir nusxada ro'yxatdan o'tgan, lekin har tickda isLeader() ni tekshiradi.
+onGainLeadership(startBotPolling);
+onLoseLeadership(stopBotPolling);
+startLeaderElection().catch((err) => console.error("[leader] boshlashda xato:", err?.message || err));
+console.log(`[server] nusxa: ${INSTANCE_ID}`);
 
 // Graceful shutdown — server to'xtaganda (Ctrl+C, `node --watch` qayta
 // ishga tushirishi, yoki Render'ning deploy vaqtidagi restart'i) botning
@@ -25,10 +42,12 @@ startPomodoroScheduler();
 const shutdown = async (signal) => {
     console.log(`[server] ${signal} qabul qilindi, to'xtatilmoqda...`);
     try {
-        if (bot) await bot.stopPolling();
+        await stopBotPolling();
     } catch (err) {
         console.error("[telegram] stopPolling xatosi:", err?.message || err);
     }
+    // Ijarani darhol qaytaramiz — boshqa nusxa 30 soniya kutmasdan lider bo'ladi
+    await releaseLeadership();
     server.close(() => {
         console.log("[server] to'xtatildi.");
         process.exit(0);

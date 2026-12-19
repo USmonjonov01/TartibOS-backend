@@ -4,6 +4,7 @@ import { getHHMM } from "../lib/date.js";
 import { getTimezone } from "../lib/discipline.js";
 import { startPomodoroSchema } from "../validators/pomodoro.validators.js";
 import { startSession, finishSession, cancelSession, endsAt, todayStats } from "../lib/pomodoro.js";
+import { isLeader } from "../lib/leader.js";
 
 const send = (chatId, text, extra = {}) => bot.sendMessage(chatId, text, { parse_mode: "HTML", ...extra });
 
@@ -106,7 +107,7 @@ export const startPomodoroScheduler = () => {
     if (!bot) return;
     let running = false;
     setInterval(async () => {
-        if (running) return;
+        if (running || !isLeader()) return; // faqat lider nusxa (src/lib/leader.js)
         running = true;
         try {
             await tick();

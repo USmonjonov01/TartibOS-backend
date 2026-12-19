@@ -369,3 +369,30 @@ model PomodoroSession {
   @@index([userId, startedAt])
   @@map("pomodoro_sessions")
 }
+
+// Bir nechta deployment (Render, Railway, ...) bir bazaga ulanganda faqat bittasi
+// Telegram bot polling va cron ishlarini yuritishi uchun "lider" ijarasi.
+// Qarang: src/lib/leader.js
+model LeaderLease {
+  name      String   @id
+  holder    String
+  expiresAt DateTime
+
+  @@map("leader_leases")
+}
+
+// Har bir deployment (Render, Fly.io, Railway, ...) holati. Lider nusxa boshqalarini
+// vaqti-vaqti bilan tekshirib shu yerga yozadi; GET /api/status hammasini ko'rsatadi.
+model ServerStatus {
+  name        String   @id
+  url         String
+  ok          Boolean
+  httpStatus  Int?
+  latencyMs   Int?
+  isLeader    Boolean  @default(false)
+  error       String?
+  checkedAt   DateTime
+  lastOkAt    DateTime?
+
+  @@map("server_status")
+}

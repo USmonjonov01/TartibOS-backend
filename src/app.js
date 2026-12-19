@@ -16,6 +16,8 @@ import challengeRoutes from "./routes/challenge.routes.js";
 import pomodoroRoutes from "./routes/pomodoro.routes.js";
 import prayerRoutes from "./routes/prayer.routes.js";
 import prisma from "./lib/prisma.js";
+import { isLeader } from "./lib/leader.js";
+import { readStatuses } from "./lib/serverStatus.js";
 
 const app = express();
 
@@ -54,9 +56,28 @@ app.get("/health", async (req, res) => {
         // har 5 daqiqada bir chaqirib tursa, bot ham, baza ham doim tayyor
         // holatda qoladi.
         await prisma.$queryRaw`SELECT 1`;
-        res.json({ status: "ok", db: "ok", time: new Date().toISOString() });
+        res.json({
+            status: "ok",
+            db: "ok",
+            time: new Date().toISOString(),
+            // Qaysi deployment javob berdi va u hozir lider (bot/cron yurituvchi)mi
+            instance: env.instanceName,
+            leader: isLeader(),
+        });
     } catch (err) {
         res.status(503).json({ status: "degraded", db: "error", message: err.message });
+    }
+});
+
+// Barcha deploymentlar holati (lider nusxa yozib boradi). Maxfiy ma'lumot yo'q.
+app.get("/api/status", async (req, res) => {
+    try {
+        res.json({
+            self: { instance: env.instanceName, leader: isLeader() },
+            servers: await readStatuses(),
+        });
+    } catch (err) {
+        res.status(503).json({ message: err.message });
     }
 });
 

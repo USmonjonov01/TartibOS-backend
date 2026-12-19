@@ -4,8 +4,31 @@ import env from "../config/env.js";
 // Token yo'q bo'lsa (masalan lokal dev'da hali sozlanmagan bo'lsa), bot
 // shunchaki ishga tushmaydi — web API'ning qolgan qismi bunga bog'liq emas.
 export const bot = env.telegramBotToken
-    ? new TelegramBot(env.telegramBotToken, { polling: true })
+    ? new TelegramBot(env.telegramBotToken, { polling: false })
     : null;
+
+// Polling'ni faqat LIDER nusxa yuritadi (src/lib/leader.js). Boshqa nusxalar
+// xabar YUBORA oladi (sendMessage polling'ga bog'liq emas), lekin yangi
+// xabarlarni qabul qilmaydi — shunda Telegram 409 Conflict bermaydi.
+export const startBotPolling = async () => {
+    if (!bot || bot.isPolling()) return;
+    try {
+        await bot.startPolling();
+        console.log("[telegram] polling boshlandi (lider nusxa)");
+    } catch (err) {
+        console.error("[telegram] polling boshlanmadi:", err?.message || err);
+    }
+};
+
+export const stopBotPolling = async () => {
+    if (!bot || !bot.isPolling()) return;
+    try {
+        await bot.stopPolling();
+        console.log("[telegram] polling to'xtatildi");
+    } catch (err) {
+        console.error("[telegram] polling to'xtatishda xato:", err?.message || err);
+    }
+};
 
 if (!env.telegramBotToken) {
     console.warn(

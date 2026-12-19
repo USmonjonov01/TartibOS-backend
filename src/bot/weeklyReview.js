@@ -4,6 +4,7 @@ import { bot } from "../lib/telegram.js";
 import { getNowParts, getISOWeekIdFromDate } from "../lib/date.js";
 import { buildAndSaveWeeklyConclusion } from "../controllers/week.controller.js";
 import { sendLong } from "./text.js";
+import { isLeader } from "../lib/leader.js";
 
 // Xulosa kechasi tuziladi, Telegram'ga esa dushanba ertalab to'liq yuboriladi.
 const notifyTelegram = async (user, weekId, conclusion) => {
@@ -68,6 +69,7 @@ export const startWeeklyReviewScheduler = () => {
     // yaratiladi (foydalanuvchi so'ramasdan) va Week.conclusion'ga saqlanadi;
     // Telegram bot ulangan bo'lsa, qisqa xabar ham yuboriladi.
     cron.schedule("*/10 * * * *", () => {
+        if (!isLeader()) return; // faqat lider nusxa (src/lib/leader.js)
         tick().catch((err) => console.error("[weeklyReview] Scheduler xatosi:", err));
     });
 
