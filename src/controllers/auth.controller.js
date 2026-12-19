@@ -330,6 +330,9 @@ export const googleAuth = async (req, res, next) => {
                     data: {
                         googleId: payload.sub,
                         avatarUrl: existingByEmail.avatarUrl || payload.picture,
+                        // Email oldindan tasdiqlanmagan bo'lsa, parolni kim qo'yganini bilmaymiz (hujumchi bo'lishi mumkin):
+                        // Google ulanganda eski parol o'chiriladi, shunda oldindan egallab qo'yish ishlamaydi.
+                        ...(existingByEmail.emailVerified ? {} : { passwordHash: null }),
                         // Google email'ni allaqachon tasdiqlagan
                         emailVerified: true,
                         emailVerifiedAt: existingByEmail.emailVerifiedAt || new Date(),
