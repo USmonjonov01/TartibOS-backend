@@ -2,6 +2,6 @@ import jwt from "jsonwebtoken";
 import env from "../config/env.js";
 
 export const signToken = (payload) =>
-    jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+    jwt.sign(payload, env.jwtSecret, { expiresIn: env.jwtExpiresIn, algorithm: "HS256" });
 
-export const verifyToken = (token) => jwt.verify(token, env.jwtSecret);
+export const verifyToken = (token) => jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] });

@@ -14,6 +14,7 @@ import {
     googleAuthSchema,
 } from "../validators/auth.validators.js";
 
+const DUMMY_HASH = bcrypt.hashSync("tartibos-dummy-password-for-timing", 12);
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 daqiqa
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 soat
 
@@ -91,6 +92,8 @@ export const login = async (req, res, next) => {
 
         const user = await prisma.user.findUnique({ where: { email: data.email } });
         if (!user) {
+            // Email topilmasa ham bcrypt vaqti ketadi: javob tezligidan hisob bor-yo'qligi bilinmasin
+            await bcrypt.compare(data.parol, DUMMY_HASH);
             return res.status(401).json({ message: "Email yoki parol noto'g'ri" });
         }
 
@@ -141,6 +144,13 @@ export const updateMe = async (req, res, next) => {
         const updateData = { ...rest };
 
         if (data.email && data.email !== user.email) {
+            // Email o'zgarsa parolni tiklash havolasi yangi manzilga boradi: o'g'irlangan token bilan hisobni egallab bo'lmasligi uchun joriy parol shart
+            if (!user.passwordHash) {
+                return res.status(403).json({ message: "Google orqali yaratilgan hisobda avval parol o'rnating, so'ng emailni o'zgartira olasiz" });
+            }
+            if (!currentParol || !(await bcrypt.compare(currentParol, user.passwordHash))) {
+                return res.status(401).json({ message: "Emailni o'zgartirish uchun joriy parolni to'g'ri kiriting" });
+            }
             const existing = await prisma.user.findUnique({ where: { email: data.email } });
             if (existing) {
                 return res.status(409).json({ message: "Bu email allaqachon ro'yxatdan o'tgan" });
@@ -161,10 +171,12 @@ export const updateMe = async (req, res, next) => {
                     return res.status(401).json({ message: "Joriy parol noto'g'ri" });
                 }
                 updateData.passwordHash = await bcrypt.hash(parol, 12);
+                updateData.passwordChangedAt = new Date();
             } else {
                 // Google-only hisob birinchi marta parol o'rnatmoqda —
                 // joriy parol yo'qligi sababli currentParol talab qilinmaydi.
                 updateData.passwordHash = await bcrypt.hash(parol, 12);
+                updateData.passwordChangedAt = new Date();
             }
         }
 
@@ -182,7 +194,7 @@ export const updateMe = async (req, res, next) => {
             issueVerificationEmail(updated);
         }
 
-        res.json({ user: publicUser(updated) });
+        res.json({ user: publicUser(updated), ...(parol ? { token: signToken({ sub: updated.id }) } : {}) });
     } catch (err) {
         next(err);
     }
@@ -246,6 +258,7 @@ export const resetPassword = async (req, res, next) => {
                 where: { id: record.userId },
                 data: {
                     passwordHash,
+                    passwordChangedAt: new Date(),
                     activities: { create: [{ title: "Parol tiklandi", color: "#E7A94C" }] },
                 },
             }),
@@ -330,6 +343,9 @@ export const googleAuth = async (req, res, next) => {
                     data: {
                         googleId: payload.sub,
                         avatarUrl: existingByEmail.avatarUrl || payload.picture,
+                        // Email oldindan tasdiqlanmagan bo'lsa, parolni kim qo'yganini bilmaymiz (hujumchi bo'lishi mumkin):
+                        // Google ulanganda eski parol o'chiriladi, shunda oldindan egallab qo'yish ishlamaydi.
+                        ...(existingByEmail.emailVerified ? {} : { passwordHash: null, passwordChangedAt: new Date() }),
                         // Google email'ni allaqachon tasdiqlagan
                         emailVerified: true,
                         emailVerifiedAt: existingByEmail.emailVerifiedAt || new Date(),

@@ -39,7 +39,8 @@ RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y openssl && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-COPY --from=build /app /app
+COPY --from=build --chown=node:node /app /app
 
 EXPOSE 3000
+USER node
 CMD [ "npm", "run", "start" ]

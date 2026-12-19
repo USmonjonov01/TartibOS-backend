@@ -9,6 +9,10 @@ for (const key of required) {
     }
 }
 
+if (process.env.JWT_SECRET.length < 32) {
+    console.warn("[config] OGOHLANTIRISH: JWT_SECRET 32 belgidan qisqa. Uzun tasodifiy qiymatga almashtiring (node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\").");
+}
+
 export const env = {
     port: Number(process.env.PORT) || 4000,
     databaseUrl: process.env.DATABASE_URL,
