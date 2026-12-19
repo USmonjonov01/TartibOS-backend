@@ -1,48 +1,45 @@
 # syntax = docker/dockerfile:1
 
-# Adjust NODE_VERSION as desired
+# 2 bosqichli (build + final): SnapDeploy'ning bepul "Small" (512 MB) konteyneri
+# ko'pi bilan 2 bosqichga ruxsat beradi. Fly.io va Render uchun ham xuddi shu fayl.
+# Node versiyasini kerak bo'lsa o'zgartiring.
 ARG NODE_VERSION=22.21.1
-FROM node:${NODE_VERSION}-slim AS base
+
+# --- 1) Build: bog'liqliklar va Prisma Client ---
+FROM node:${NODE_VERSION}-slim AS build
 
 LABEL fly_launch_runtime="Node.js/Prisma"
 
-# Node.js/Prisma app lives here
+ENV NODE_ENV="production"
 WORKDIR /app
 
-# Set production environment
-ENV NODE_ENV="production"
-
-
-# Throw-away build stage to reduce size of final image
-FROM base AS build
-
-# Install packages needed to build node modules
-RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential node-gyp openssl pkg-config python-is-python3
-
-# Install node modules
-COPY package-lock.json package.json ./
-RUN npm ci
-
-# Generate Prisma Client
-COPY prisma .
-RUN npx prisma generate
-
-# Copy application code
-COPY . .
-
-
-# Final stage for app image
-FROM base
-
-# Install packages needed for deployment
+# Prisma uchun openssl kerak
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y openssl && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
-# Copy built application
+# Node modullar
+COPY package-lock.json package.json ./
+RUN npm ci
+
+# Prisma Client
+COPY prisma ./prisma
+RUN npx prisma generate
+
+# Ilova kodi
+COPY . .
+
+# --- 2) Final: ishga tushiriladigan image ---
+FROM node:${NODE_VERSION}-slim
+
+ENV NODE_ENV="production"
+WORKDIR /app
+
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y openssl && \
+    rm -rf /var/lib/apt/lists /var/cache/apt/archives
+
 COPY --from=build /app /app
 
-# Start the server by default, this can be overwritten at runtime
 EXPOSE 3000
 CMD [ "npm", "run", "start" ]
