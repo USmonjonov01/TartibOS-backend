@@ -1,4 +1,4 @@
-# Bir nechta deployment (Fly.io + Render + Railway) — bitta Supabase baza
+# Bir nechta deployment (Fly.io + Render + SnapDeploy) — bitta Supabase baza
 
 Bir xil kod bir necha hostda ishlaydi, hammasi **bitta** Supabase bazaga ulanadi.
 Frontend ularni ro'yxat bo'yicha navbat bilan sinaydi (alohida PR).
@@ -32,19 +32,19 @@ qo'ying (yoki nomini o'zgartiring), yangi kod deploy bo'lgach qaytaring.
 | `CORS_ORIGIN`, `APP_URL`, `MINI_APP_URL` | bir xil |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | bir xil (faqat lider ishlatadi) |
 | AI kalitlari (`GEMINI_API_KEY` va boshqalar), `BREVO_*`/SMTP, Google | bir xil |
-| `PORT` | Fly: `8080` (`fly.toml` ichidagi `internal_port` bilan bir xil bo'lsin). Render va Railway o'zlari beradi |
+| `PORT` | Fly: `8080` (`fly.toml` ichidagi `internal_port` bilan bir xil bo'lsin). Render va SnapDeploy o'zlari beradi (SnapDeploy'da `PORT` zaxiralangan, qo'lda yozilmaydi) |
 
 Har bir serverda **farq qiladigan** bitta narsa:
 
 | O'zgaruvchi | Qiymat |
 |---|---|
-| `INSTANCE_NAME` | `fly` / `render` / `railway` |
+| `INSTANCE_NAME` | `fly` / `render` / `snapdeploy` |
 
 Qolgan ikkitasi (ixtiyoriy, hammasida bir xil bo'lishi mumkin):
 
 | O'zgaruvchi | Qiymat |
 |---|---|
-| `PEER_SERVERS` | `fly=https://...,render=https://...,railway=https://...` (o'zingizni ham yozsangiz bo'ladi) |
+| `PEER_SERVERS` | `fly=https://...,render=https://...,snapdeploy=https://<nom>.containers.snapdeploy.app` (o'zingizni ham yozsangiz bo'ladi) |
 | `PEER_CHECK_MINUTES` | `5` (standart). Tekshiruv bepul serverlarni uyg'otadi va soat sarflaydi |
 
 ## Fly.io
@@ -59,13 +59,24 @@ fly secrets set DATABASE_URL=... JWT_SECRET=... TELEGRAM_BOT_TOKEN=... --app tar
 Bot va cronlar ishlashi uchun mashina uxlamasligi kerak (`auto_stop_machines = 'off'`,
 `min_machines_running = 1`). Hozirgi `fly.toml`da mashina trafiksiz to'xtaydi.
 
-## Railway (uchinchi server)
+## SnapDeploy (uchinchi server)
 
-1. railway.com → New Project → Deploy from GitHub repo → `TartibOS-backend`.
-2. Railway repodagi `Dockerfile` ni o'zi topadi.
-3. Variables bo'limiga yuqoridagi jadvaldagi o'zgaruvchilarni kiriting, `INSTANCE_NAME=railway`.
-4. Settings → Networking → Generate Domain. Hosil bo'lgan manzilni `PEER_SERVERS` ga yozing.
-5. Migratsiyani Fly yoki Render allaqachon qo'llaydi; Railway'ning o'zida kerak emas.
+1. snapdeploy.dev → email yoki GitHub bilan kirish (karta kerak emas).
+2. New Container → Deploy from GitHub → `TartibOS-backend`, `main` branchi. Repodagi
+   `Dockerfile` ishlatiladi; port `EXPOSE 3000` dan aniqlanadi va `PORT` o'zi beriladi.
+3. Container sozlamalarida Environment variables: yuqoridagi jadvaldagilar,
+   `INSTANCE_NAME=snapdeploy` (`PORT` ni yozmang).
+4. Nomi `<nom>.containers.snapdeploy.app` manzilini beradi (sog'liq tekshiruvi `/health`
+   ga o'tgach paydo bo'ladi). Shu manzilni boshqa serverlardagi `PEER_SERVERS` ga yozing.
+5. Migratsiyani Fly (`release_command`) yoki Render qo'llaydi; SnapDeploy'da kerak emas.
+
+Bilib qo'ying (SnapDeploy bepul reja):
+- 15 daqiqa trafiksiz qolsa uxlaydi; sleep soatlari hisoblanmaydi, uyg'oq vaqti oyiga 100 soat.
+- Uyg'onishi taxminan 60–90 soniya.
+- Hujjatlariga ko'ra uni brauzer tashrifi uyg'otadi; skriptlar (cron, webhook, boshqa server
+  tekshiruvi) uyg'otmasligi mumkin. Shuning uchun `/api/status` da SnapDeploy uxlab yotganda
+  "ishlamayapti" ko'rinishi mumkin. Bu odatiy holat, xato emas.
+- Doim uyg'oq turishi kerak bo'lsa, pullik "Always-On" kerak.
 
 ## Tekshirish
 

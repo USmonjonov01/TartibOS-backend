@@ -21,10 +21,10 @@ export const env = {
         .map((o) => o.trim())
         .filter(Boolean),
     nodeEnv: process.env.NODE_ENV || "development",
-    // Bir nechta deployment (Render, Fly.io, Railway, ...) bir bazaga ulansa, bu nusxaning
-    // nomi (masalan "fly", "render", "railway"). /health va /api/status'da ko'rinadi.
+    // Bir nechta deployment (Render, Fly.io, SnapDeploy, ...) bir bazaga ulansa, bu nusxaning
+    // nomi (masalan "fly", "render", "snapdeploy"). /health va /api/status'da ko'rinadi.
     instanceName: process.env.INSTANCE_NAME || "node",
-    // Boshqa deploymentlar ro'yxati: "render=https://x.onrender.com,railway=https://y.up.railway.app".
+    // Boshqa deploymentlar ro'yxati: "render=https://x.onrender.com,snapdeploy=https://y.containers.snapdeploy.app".
     // Lider nusxa ularning /health manzilini tekshirib turadi. O'zingizni (INSTANCE_NAME)
     // ro'yxatga qo'shsangiz ham bo'ladi — o'tkazib yuboriladi.
     peerServers: (process.env.PEER_SERVERS || "")
