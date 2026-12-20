@@ -240,7 +240,8 @@ const handleCallbackQuery = async (query) => {
 
     const result = await markHabitDoneForUser(user, routineId);
     if (!result.ok) {
-        await bot.answerCallbackQuery(query.id, { text: "Odat topilmadi", show_alert: true });
+        const text = result.reason === "frozen" ? "Bu odat muzlatilgan 🧊" : "Odat topilmadi";
+        await bot.answerCallbackQuery(query.id, { text, show_alert: true });
         return;
     }
 

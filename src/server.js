@@ -5,6 +5,7 @@ import { startReminderScheduler } from "./bot/reminders.js";
 import { startWeeklyReviewScheduler } from "./bot/weeklyReview.js";
 import { startChallengeScheduler } from "./bot/challenges.js";
 import { bot } from "./lib/telegram.js";
+import { startFreezeScheduler } from "./bot/freezes.js";
 
 const server = app.listen(env.port, () => {
     console.log(`[server] TartibOS API ${env.port}-portda ishlamoqda (${env.nodeEnv})`);
@@ -14,6 +15,7 @@ registerBotCommands();
 startReminderScheduler();
 startWeeklyReviewScheduler();
 startChallengeScheduler();
+startFreezeScheduler();
 
 // Graceful shutdown — server to'xtaganda (Ctrl+C, `node --watch` qayta
 // ishga tushirishi, yoki Render'ning deploy vaqtidagi restart'i) botning

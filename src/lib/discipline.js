@@ -1,6 +1,7 @@
 import prisma from "./prisma.js";
 import { addDays, dayKeyOfDate, weekIdOfDate, getDateStr, habitKey } from "./date.js";
 import { describeLevel, totalXp, DAILY_CAP } from "./level.js";
+import { loadFreezes, isFrozenOn } from "./freezes.js";
 
 export const XP = {
     habitDefault: 7, // baholanmagan odat; baholangan bo'lsa ball = sabot (1–10)
@@ -37,7 +38,10 @@ export const revoke = (userId, sourceKeys) =>
 
 // Berilgan sanada rejalashtirilgan odatlar (sarlavha bo'yicha takrorlanmas).
 const scheduledHabits = async (userId, date, timezone) => {
-    const routines = await prisma.routine.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+    const [routines, freezes] = await Promise.all([
+        prisma.routine.findMany({ where: { userId }, orderBy: { createdAt: "asc" } }),
+        loadFreezes(userId),
+    ]);
     const firstSeen = new Map();
     const latest = new Map();
     for (const r of routines) {
@@ -47,7 +51,10 @@ const scheduledHabits = async (userId, date, timezone) => {
     }
     const dayKey = dayKeyOfDate(date);
     return [...latest.entries()]
-        .filter(([, r]) => r.active && (!r.days?.length || r.days.includes(dayKey)))
+        .filter(
+            ([key, r]) =>
+                r.active && (!r.days?.length || r.days.includes(dayKey)) && !isFrozenOn(freezes, key, date)
+        )
         .map(([key]) => ({ key, since: firstSeen.get(key) }));
 };
 

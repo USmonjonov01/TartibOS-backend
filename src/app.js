@@ -16,6 +16,7 @@ import challengeRoutes from "./routes/challenge.routes.js";
 import pomodoroRoutes from "./routes/pomodoro.routes.js";
 import prayerRoutes from "./routes/prayer.routes.js";
 import prisma from "./lib/prisma.js";
+import freezeRoutes from "./routes/freeze.routes.js";
 
 const app = express();
 
@@ -71,6 +72,7 @@ app.use("/api/discipline", disciplineRoutes);
 app.use("/api/challenges", challengeRoutes);
 app.use("/api/pomodoro", pomodoroRoutes);
 app.use("/api/prayer", prayerRoutes);
+app.use("/api/freezes", freezeRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
