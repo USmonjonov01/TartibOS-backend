@@ -1,4 +1,5 @@
-import { habitKey } from "./date.js";
+import { habitKey, addDays } from "./date.js";
+import { frozenKeysOn, weekDates } from "./freeze.js";
 
 // Frontenddagi src/utils/routine.js:dedupeRoutines bilan bir xil mantiq —
 // bir xil sarlavhali odatlar orasidan eng oxirgi yaratilganini qoldiradi.
@@ -24,7 +25,9 @@ const dedupeRoutines = (routines) => {
 
 // Frontenddagi src/utils/stats.js:getWeekAvgPct bilan AYNAN bir xil algoritm —
 // faqat haqiqatda kuzatilgan (statuses mavjud) kunlar hisobga olinadi.
-const getWeekAvgPct = (week, routines) => {
+// dates: { mon: "YYYY-MM-DD", ... } — shu hafta kunlarining aniq sanalari. Muzlagan
+// (ta'til rejimidagi) odatlar o'sha kunning maxrajiga kirmaydi.
+const getWeekAvgPct = (week, routines, freezes, dates) => {
     if (!week) return null;
     const trackedDays = Object.keys(week.statuses || {});
     if (trackedDays.length === 0) return null;
@@ -34,8 +37,9 @@ const getWeekAvgPct = (week, routines) => {
     let countedDays = 0;
 
     trackedDays.forEach((dayKey) => {
+        const frozen = frozenKeysOn(freezes, dates?.[dayKey]);
         const scheduledCount = habits.filter(
-            (h) => !h.days || h.days.length === 0 || h.days.includes(dayKey)
+            (h) => (!h.days || h.days.length === 0 || h.days.includes(dayKey)) && !frozen.has(habitKey(h))
         ).length;
         if (scheduledCount === 0) return;
         const executions = week.executions?.[dayKey] || 0;
@@ -49,7 +53,7 @@ const getWeekAvgPct = (week, routines) => {
 // Frontenddagi getHabitRates'ning shu bitta hafta uchun soddalashtirilgan
 // versiyasi — AI promptiga "eng zaif" va "eng kuchli" odatlarni aniq
 // ko'rsatish uchun yetarli.
-const getHabitRates = (routines, week) => {
+const getHabitRates = (routines, week, freezes, dates) => {
     const habits = dedupeRoutines(routines);
     const statuses = week?.statuses || {};
     const completions = week?.completions || {};
@@ -63,6 +67,7 @@ const getHabitRates = (routines, week) => {
 
             Object.keys(statuses).forEach((dayKey) => {
                 if (days.length > 0 && !days.includes(dayKey)) return;
+                if (frozenKeysOn(freezes, dates?.[dayKey]).has(key)) return; // muzlagan kun hisobga olinmaydi
                 scheduled += 1;
                 if ((completions[dayKey] || []).includes(key)) completed += 1;
             });
@@ -115,12 +120,18 @@ const buildGoalsProgress = (goals, monday, sunday) =>
 // haftaning to'liq "portreti". Barcha manba: Week (odatlar), Mission
 // (missiyalar), Goal+RoadmapStep (maqsad taraqqiyoti) — hech qanday
 // o'ylab topilgan/taxminiy son yo'q.
-export function buildWeeklyStats({ weekId, week, previousWeek, routines, missions, goals, monday, sunday, isoWeekId }) {
+export function buildWeeklyStats({ weekId, week, previousWeek, routines, freezes = [], missions, goals, monday, sunday, isoWeekId }) {
+    // monday — mahalliy yarim tunga o'rnatilgan Date (getMondayOfISOWeek); sanani mahalliy qismlardan olamiz
+    const pad = (n) => String(n).padStart(2, "0");
+    const mondayStr = `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`;
+    const dates = weekDates(mondayStr);
+    const prevDates = weekDates(addDays(mondayStr, -7));
+
     return {
         weekId,
-        currentPct: getWeekAvgPct(week, routines),
-        previousPct: getWeekAvgPct(previousWeek, routines),
-        habitRates: getHabitRates(routines, week),
+        currentPct: getWeekAvgPct(week, routines, freezes, dates),
+        previousPct: getWeekAvgPct(previousWeek, routines, freezes, prevDates),
+        habitRates: getHabitRates(routines, week, freezes, dates),
         missionStats: getMissionStatsForWeek(missions, weekId, isoWeekId),
         goalsProgress: buildGoalsProgress(goals, monday, sunday),
     };

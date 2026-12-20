@@ -3,6 +3,8 @@ import { generateChallenge } from "./aiChallenges.js";
 import { award, todayFor, getTimezone, XP, safely } from "./discipline.js";
 import { getDateStr, getHHMM, getDayKey, addDays } from "./date.js";
 import { pickAvailableAt, pickDifficulty } from "./activeTime.js";
+import { loadFreezes, frozenKeysOn } from "./freeze.js";
+import { habitKey } from "./date.js";
 
 const ACTIVITY_SOURCES = ["habit", "mission", "step", "challenge", "pomodoro"];
 const ACTIVITY_DAYS = 30;
@@ -23,7 +25,7 @@ export const findToday = (userId, date) =>
 export const getAvailableAt = async (userId) => {
     const timezone = await getTimezone(userId);
     const today = getDateStr(timezone);
-    const [events, routines] = await Promise.all([
+    const [events, allRoutines, freezes] = await Promise.all([
         prisma.xpEvent.findMany({
             where: {
                 userId,
@@ -33,7 +35,11 @@ export const getAvailableAt = async (userId) => {
             select: { createdAt: true },
         }),
         prisma.routine.findMany({ where: { userId, retired: false, active: true } }),
+        loadFreezes(userId),
     ]);
+    // Muzlagan (ta'tildagi) odatlar vaqt tanlashga ta'sir qilmaydi
+    const frozenToday = frozenKeysOn(freezes, today);
+    const routines = allRoutines.filter((r) => !frozenToday.has(habitKey(r)));
     const dayKey = getDayKey(timezone);
     return pickAvailableAt({
         activityTimes: events.map((e) => getHHMM(timezone, e.createdAt)),
@@ -48,8 +54,9 @@ export const ensureTodayChallenge = async (userId) => {
     const existing = await findToday(userId, date);
     if (existing.length) return { date, challenges: existing, created: false };
 
-    const [routines, goals, recent] = await Promise.all([
+    const [allRoutines, freezes, goals, recent] = await Promise.all([
         prisma.routine.findMany({ where: { userId, retired: false, active: true }, select: { title: true } }),
+        loadFreezes(userId),
         prisma.goal.findMany({
             where: { userId, status: "active" },
             include: { steps: { orderBy: { order: "asc" } } },
@@ -57,6 +64,9 @@ export const ensureTodayChallenge = async (userId) => {
         }),
         prisma.challenge.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 9 }),
     ]);
+    // AI muzlatilgan odatlar asosida chellenj taklif qilmasin
+    const frozenToday = frozenKeysOn(freezes, date);
+    const routines = allRoutines.filter((r) => !frozenToday.has(habitKey(r)));
     const generated = await generateChallenge({
         routines,
         goals,

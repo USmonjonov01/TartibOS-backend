@@ -4,6 +4,7 @@ import { getMondayOfISOWeek, getISOWeekIdFromDate } from "../lib/date.js";
 import { buildWeeklyStats } from "../lib/weeklyStats.js";
 import { generateWeeklyConclusion } from "../lib/aiWeeklyReview.js";
 import { syncHabitDay, safely } from "../lib/discipline.js";
+import { loadFreezes } from "../lib/freeze.js";
 
 export const listWeeks = async (req, res, next) => {
     try {
@@ -43,8 +44,9 @@ export const buildAndSaveWeeklyConclusion = async ({ userId, weekId }) => {
     prevMonday.setDate(monday.getDate() - 7);
     const prevWeekId = getISOWeekIdFromDate(prevMonday);
 
-    const [routines, missions, goals, previousWeek] = await Promise.all([
+    const [routines, freezes, missions, goals, previousWeek] = await Promise.all([
         prisma.routine.findMany({ where: { userId, retired: false } }),
+        loadFreezes(userId),
         prisma.mission.findMany({ where: { userId, cancelled: false } }),
         prisma.goal.findMany({ where: { userId, status: { not: "archived" } }, include: { steps: true } }),
         prisma.week.findUnique({ where: { userId_weekId: { userId, weekId: prevWeekId } } }),
@@ -55,6 +57,7 @@ export const buildAndSaveWeeklyConclusion = async ({ userId, weekId }) => {
         week,
         previousWeek,
         routines,
+        freezes,
         missions,
         goals,
         monday,

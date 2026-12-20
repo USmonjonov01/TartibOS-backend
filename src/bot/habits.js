@@ -1,11 +1,12 @@
 import prisma from "../lib/prisma.js";
 import { syncHabitDay, safely } from "../lib/discipline.js";
-import { getDayKey, getISOWeekId, getDateStr, habitKey } from "../lib/date.js";
+import { getDayKey, getISOWeekId, getDateStr, habitKey, addDays } from "../lib/date.js";
+import { loadFreezes, frozenKeysOn, isFrozenOn } from "../lib/freeze.js";
 
 // Frontenddagi src/utils/routine.js:getHabitsForDay bilan bir xil mantiq —
 // versiyalangan (retired) yozuvlarni chetlab o'tadi, sarlavha bo'yicha
 // eng oxirgi versiyani oladi, so'ng shu kunga tegishlilarini filtrlaydi.
-const dedupeAndFilterByDay = (routines, dayKey) => {
+const dedupeAndFilterByDay = (routines, dayKey, frozenKeys) => {
     const active = (routines || []).filter((r) => !r.retired);
     const byTitle = new Map();
 
@@ -20,6 +21,8 @@ const dedupeAndFilterByDay = (routines, dayKey) => {
 
     return [...byTitle.values()]
         .filter((item) => !item.days || item.days.length === 0 || item.days.includes(dayKey))
+        // Muzlagan odatlar (ta'til rejimi) ro'yxatga, eslatmaga va hisobga kirmaydi
+        .filter((item) => !frozenKeys || !frozenKeys.has(habitKey(item)))
         .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
 };
 
@@ -31,12 +34,13 @@ export const getTodayStatusForUser = async (user) => {
     const dayKey = getDayKey(timezone);
     const weekId = getISOWeekId(timezone);
 
-    const [routines, week] = await Promise.all([
+    const [routines, week, freezes] = await Promise.all([
         prisma.routine.findMany({ where: { userId: user.id } }),
         prisma.week.findUnique({ where: { userId_weekId: { userId: user.id, weekId } } }),
+        loadFreezes(user.id),
     ]);
 
-    const todayHabits = dedupeAndFilterByDay(routines, dayKey);
+    const todayHabits = dedupeAndFilterByDay(routines, dayKey, frozenKeysOn(freezes, getDateStr(timezone)));
     const doneKeys = new Set(week?.completions?.[dayKey] || []);
 
     const habits = todayHabits.map((habit) => ({
@@ -60,6 +64,11 @@ export const markHabitDoneForUser = async (user, routineId) => {
     if (!routine) return { ok: false, reason: "not_found" };
 
     const key = habitKey(routine);
+
+    // Muzlagan odat belgilanmaydi (eski eslatma tugmasi bosilgan bo'lishi mumkin)
+    const freezes = await loadFreezes(user.id);
+    if (isFrozenOn(freezes, key, getDateStr(timezone))) return { ok: false, reason: "frozen" };
+
     const existing = await prisma.week.findUnique({
         where: { userId_weekId: { userId: user.id, weekId } },
     });
@@ -98,16 +107,19 @@ export const getWeekOverviewForUser = async (user) => {
     const weekId = getISOWeekId(timezone);
     const dayOrder = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
-    const [routines, week] = await Promise.all([
+    const [routines, week, freezes] = await Promise.all([
         prisma.routine.findMany({ where: { userId: user.id } }),
         prisma.week.findUnique({ where: { userId_weekId: { userId: user.id, weekId } } }),
+        loadFreezes(user.id),
     ]);
 
     const todayKey = getDayKey(timezone);
     const todayIndex = dayOrder.indexOf(todayKey);
+    const todayStr = getDateStr(timezone);
 
     const days = dayOrder.map((day, index) => {
-        const scheduled = dedupeAndFilterByDay(routines, day);
+        // Haftaning shu kuni aniq sanasi — muzlatish sana oralig'i bo'yicha tekshiriladi
+        const scheduled = dedupeAndFilterByDay(routines, day, frozenKeysOn(freezes, addDays(todayStr, index - todayIndex)));
         const doneCount = (week?.completions?.[day] || []).length;
         return {
             day,
