@@ -5,6 +5,7 @@ import { startReminderScheduler } from "./bot/reminders.js";
 import { startWeeklyReviewScheduler } from "./bot/weeklyReview.js";
 import { startChallengeScheduler } from "./bot/challenges.js";
 import { startPomodoroScheduler } from "./bot/pomodoro.js";
+import { startFreezeNotifyScheduler } from "./bot/freezeNotify.js";
 import { startBotPolling, stopBotPolling } from "./lib/telegram.js";
 import {
     startLeaderElection,
@@ -24,6 +25,7 @@ startReminderScheduler();
 startWeeklyReviewScheduler();
 startChallengeScheduler();
 startPomodoroScheduler();
+startFreezeNotifyScheduler();
 startStatusMonitor();
 
 // Bir nechta deployment bir bazaga ulanganda faqat LIDER nusxa bot polling va

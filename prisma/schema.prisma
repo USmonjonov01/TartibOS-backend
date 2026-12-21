@@ -78,6 +78,7 @@ model User {
   xpEvents         XpEvent[]
   challenges       Challenge[]
   pomodoroSessions PomodoroSession[]
+  habitFreezes     HabitFreeze[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
 
@@ -397,4 +398,28 @@ model ServerStatus {
   lastOkAt    DateTime?
 
   @@map("server_status")
+}
+
+// Odatni vaqtincha "muzlatish" (ta'til rejimi). Muzlagan kunlar statistika,
+// sabot, XP/jarima va eslatmalarda hisobga olinmaydi. Sana oralig'i sifatida
+// saqlanadi (bayroq emas), shuning uchun o'tmish kunlar hech qachon o'zgarmaydi.
+// habitKey — Routine versiyalansa ham o'zgarmaydigan identifikator (sarlavha).
+model HabitFreeze {
+  id              String    @id @default(uuid())
+  habitKey        String
+  title           String // o'sha paytdagi sarlavha (ko'rsatish uchun)
+  reason          String?
+  startDate       String // "YYYY-MM-DD", foydalanuvchi vaqt mintaqasida (shu kun ham muzlagan)
+  endDate         String? // "YYYY-MM-DD" (shu kun ham muzlagan); null = muddatsiz
+  notifyDaysBefore Int      @default(3) // tugashiga necha kun qolganda xabar berish (1–5)
+  notifiedAt      DateTime? // xabar yuborilgan vaqt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, habitKey])
+  @@map("habit_freezes")
 }
